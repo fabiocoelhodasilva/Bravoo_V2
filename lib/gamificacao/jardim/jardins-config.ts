@@ -12,7 +12,7 @@ export type AreaJardim = {
   height: number;
 };
 
-export type JardimAtualId = "deserto" | "flores";
+export type JardimAtualId = "deserto" | "flores" | "japones";
 
 /* =========================================================
    CONFIGURAÇÃO DOS JARDINS
@@ -21,7 +21,7 @@ export type JardimAtualId = "deserto" | "flores";
 export const JARDINS = [
   {
     id: "deserto",
-    nome: "Jardim no Deserto",
+    nome: "Jardim do Deserto",
     inicio: 0,
     totalPassos: 11,
   },
@@ -30,6 +30,12 @@ export const JARDINS = [
     nome: "Jardim das Flores",
     inicio: 12,
     totalPassos: 8,
+  },
+  {
+    id: "japones",
+    nome: "Jardim Japonês",
+    inicio: 20,
+    totalPassos: 11,
   },
 ] as const;
 
@@ -42,6 +48,7 @@ export const JARDINS = [
  * 12 pontos = Flores 1/8
  */
 export const INICIO_JARDIM_FLORES = 12;
+export const INICIO_JARDIM_JAPONES = 20;
 
 /**
  * Mantido por compatibilidade com o componente do mapa.
@@ -49,6 +56,8 @@ export const INICIO_JARDIM_FLORES = 12;
  * Representa quantos passos existem no Jardim do Deserto.
  */
 export const REQUISITO_FLORES = 11;
+export const REQUISITO_JARDIM_DAS_FLORES = 8;
+export const REQUISITO_JARDIM_JAPONES = 11;
 
 /* =========================================================
    CAMINHO ENTRE DESERTO E FLORES
@@ -102,9 +111,7 @@ export const JARDIM_DESERTO_DESKTOP: AreaJardim = {
 
 /**
  * Coordenadas-base do Jardim das Flores.
- *
- * O ajuste fino do halo ainda será feito no JardinsMapaPanel,
- * porque vimos pela imagem que ele está alto demais.
+ * O ajuste fino atual do mapa fica no JardinsMapaPanel.
  */
 export const JARDIM_FLORES_MOBILE: AreaJardim = {
   x: 50,
@@ -118,6 +125,21 @@ export const JARDIM_FLORES_DESKTOP: AreaJardim = {
   y: 12.5,
   width: 31,
   height: 24,
+};
+
+/** Posição inicial do Jardim Japonês no mapa com os três jardins. */
+export const JARDIM_JAPONES_MOBILE: AreaJardim = {
+  x: 50,
+  y: 12,
+  width: 70,
+  height: 22,
+};
+
+export const JARDIM_JAPONES_DESKTOP: AreaJardim = {
+  x: 51,
+  y: 20.4,
+  width: 31.9,
+  height: 28.2,
 };
 
 export const CADEADO_FLORES_MOBILE = {
@@ -138,22 +160,24 @@ const BASE = "/imagens/jardim/cenarios/todos_jardins";
 
 export const MAPA_JARDINS = {
   mobile: {
-    imagem: `${BASE}/Todos_jardins_celular_v1.png`,
+    imagem: `${BASE}/Todos_jardins_celular_v2.png`,
     width: 941,
     height: 1672,
     passos: PASSOS_DESERTO_FLORES_MOBILE,
     deserto: JARDIM_DESERTO_MOBILE,
     flores: JARDIM_FLORES_MOBILE,
+    japones: JARDIM_JAPONES_MOBILE,
     cadeado: CADEADO_FLORES_MOBILE,
   },
 
   desktop: {
-    imagem: `${BASE}/Todos_jardins_paisagem_v1.png`,
+    imagem: `${BASE}/Todos_jardins_paisagem_v2.png`,
     width: 1672,
     height: 941,
     passos: PASSOS_DESERTO_FLORES_DESKTOP,
     deserto: JARDIM_DESERTO_DESKTOP,
     flores: JARDIM_FLORES_DESKTOP,
+    japones: JARDIM_JAPONES_DESKTOP,
     cadeado: CADEADO_FLORES_DESKTOP,
   },
 };
@@ -191,19 +215,17 @@ export function getProgressoCaminhada(pontuacao: number) {
  * Descobre em qual jardim o usuário está atualmente.
  *
  * 0..11  -> Jardim do Deserto
- * 12+    -> Jardim das Flores
- *
- * Enquanto o Jardim 3 não existir, o usuário permanece
- * no Jardim das Flores independentemente da pontuação.
+ * 12..19 -> Jardim das Flores
+ * 20+    -> Jardim Japonês
  */
 export function getJardimAtual(
   pontuacao: number,
 ): JardimAtualId {
   const pontos = getPontuacaoSegura(pontuacao);
 
-  return pontos <= REQUISITO_FLORES
-    ? "deserto"
-    : "flores";
+  if (pontos <= REQUISITO_FLORES) return "deserto";
+  if (pontos < INICIO_JARDIM_JAPONES) return "flores";
+  return "japones";
 }
 
 /**
@@ -218,8 +240,8 @@ export function getJardimAtual(
  * 12 -> Flores 1/8
  * 13 -> Flores 2/8
  * 19 -> Flores 8/8
- * 20 -> Flores 9/8
- * 21 -> Flores 10/8
+ * 20 -> Japonês 1/11
+ * 27 -> Japonês 8/11
  */
 export function getProgressoNoJardim(
   pontuacao: number,
@@ -230,27 +252,28 @@ export function getProgressoNoJardim(
     return pontos;
   }
 
-  return pontos - REQUISITO_FLORES;
+  if (pontos < INICIO_JARDIM_JAPONES) {
+    return pontos - REQUISITO_FLORES;
+  }
+
+  return Math.min(
+    REQUISITO_JARDIM_JAPONES,
+    pontos - (INICIO_JARDIM_JAPONES - 1),
+  );
 }
 
 /**
  * Retorna o total oficial de passos do jardim atual.
  *
- * Mesmo quando o usuário ultrapassa esse valor,
- * o total continua sendo exibido:
- *
- * Flores:
- * 8/8
- * 9/8
- * 10/8
- * ...
+ * A pontuação de cada jardim é exibida localmente,
+ * reiniciando no primeiro passo do próximo jardim.
  */
 export function getTotalPassosJardim(
   jardimId: JardimAtualId,
 ) {
-  return jardimId === "deserto"
-    ? 11
-    : 8;
+  if (jardimId === "deserto") return REQUISITO_FLORES;
+  if (jardimId === "flores") return REQUISITO_JARDIM_DAS_FLORES;
+  return REQUISITO_JARDIM_JAPONES;
 }
 
 /**

@@ -1,10 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { X } from "lucide-react";
 import {
+  INICIO_JARDIM_JAPONES,
   MAPA_JARDINS,
   REQUISITO_FLORES,
+  REQUISITO_JARDIM_DAS_FLORES,
+  REQUISITO_JARDIM_JAPONES,
   getEstadoJornadaJardim,
   getProgressoCaminhada,
 } from "@/lib/gamificacao/jardim/jardins-config";
@@ -92,7 +100,7 @@ export default function JardinsMapaPanel({ pontuacao, usuarioId, carregando, err
               src={MAPA_JARDINS.desktop.imagem}
               width={1672}
               height={941}
-              alt="Caminho entre o Jardim no Deserto e o Jardim das Flores"
+              alt="Trilha dos jardins: Jardim do Deserto, Jardim das Flores e Jardim Japonês"
               draggable={false}
             />
           </picture>
@@ -103,6 +111,7 @@ export default function JardinsMapaPanel({ pontuacao, usuarioId, carregando, err
                 key={versao}
                 versao={versao}
                 passos={passos}
+                pontuacaoTotal={estadoJornada.pontuacaoTotal}
                 jardimAtual={estadoJornada.jardimAtual}
                 progressoNoJardim={estadoJornada.progressoNoJardim}
                 totalPassos={estadoJornada.totalPassos}
@@ -233,6 +242,7 @@ export default function JardinsMapaPanel({ pontuacao, usuarioId, carregando, err
 function MapaOverlay({
   versao,
   passos,
+  pontuacaoTotal,
   jardimAtual,
   progressoNoJardim,
   totalPassos,
@@ -241,7 +251,8 @@ function MapaOverlay({
 }: {
   versao: "mobile" | "desktop";
   passos: number;
-  jardimAtual: "deserto" | "flores";
+  pontuacaoTotal: number;
+  jardimAtual: "deserto" | "flores" | "japones";
   progressoNoJardim: number;
   totalPassos: number;
   comemorando: boolean;
@@ -255,8 +266,9 @@ function MapaOverlay({
    * No MOBILE, o halo do Jardim das Flores foi reposicionado com base
    * na captura real: o jardim fica mais abaixo do que a coordenada antiga.
    *
-   * No DESKTOP, mantemos por enquanto a calibração anterior até fazermos
-   * um ajuste visual específico em uma captura desktop.
+   * No DESKTOP, o Jardim das Flores fica no jardim central da trilha.
+   * O Jardim Japonês está no topo e o Deserto permanece na posição já
+   * calibrada anteriormente.
    */
   const config =
     versao === "desktop"
@@ -264,10 +276,17 @@ function MapaOverlay({
           ...configBase,
           flores: {
             ...configBase.flores,
-            x: 51.5,
-            y: 22.5,
-            width: 35,
-            height: 28,
+            x: 49.8,
+            y: 49.8,
+            width: 32.8,
+            height: 25.8,
+          },
+          japones: {
+            ...configBase.japones,
+            x: 51,
+            y: 20.4,
+            width: 31.9,
+            height: 28.2,
           },
           deserto: {
             ...configBase.deserto,
@@ -281,22 +300,31 @@ function MapaOverlay({
           ...configBase,
           flores: {
             ...configBase.flores,
-            x: 49.5,
-            y: 36.8,
-            width: 48,
-            height: 14,
+            x: 48.8,
+            y: 49.4,
+            width: 76.7,
+            height: 22.6,
+          },
+          japones: {
+            ...configBase.japones,
+            x: 51.7,
+            y: 26.1,
+            width: 76.7,
+            height: 23.1,
           },
           deserto: {
             ...configBase.deserto,
-            x: 53.92,
-            y: 85.15,
-            width: 56,
-            height: 19,
+            x: 45.5,
+            y: 81.5,
+            width: 79.7,
+            height: 25.3,
           },
         };
 
   const floresAtivo = jardimAtual === "flores";
+  const japonesAtivo = jardimAtual === "japones";
   const flores = config.flores;
+  const japones = config.japones;
 
   /*
    * O usuário só muda para o Jardim das Flores depois do 11/11.
@@ -304,45 +332,129 @@ function MapaOverlay({
    * Portanto:
    * 11 pontos -> halo continua no Jardim do Deserto.
    * 12 pontos -> halo vai para o Jardim das Flores.
-   * 20 pontos -> continua no Jardim das Flores, mostrando 9/8.
+   * 20 pontos -> começa o Jardim Japonês em 1/11.
    */
-  const jardimAtualVisual: Ponto =
-    floresAtivo
+  const jardimAtualVisual: Ponto = japonesAtivo
+    ? japones
+    : floresAtivo
       ? flores
       : versao === "desktop"
-        ? { x: 47.57, y: 86.8, width: 47, height: 45 }
+        ? { x: 47.9, y: 87, width: 34, height: 31.6 }
         : { x: 50.18, y: 75.33, width: 83, height: 29 };
 
   /*
-   * O rótulo do Jardim das Flores fica acima do jardim.
-   * Quando ainda estamos no Deserto, mostra "Bloqueado".
-   * Quando Flores é o jardim atual, mostra o progresso real,
-   * inclusive 9/8, 10/8, 11/8 etc.
+   * Os cartões laterais mostram o progresso local de cada jardim.
    */
   const floresLabel: Ponto =
     versao === "desktop"
-      ? { x: 51.5, y: 18.2 }
-      : { x: 50, y: 29.5 };
+      ? { x: 24, y: 49.8 }
+      : { x: 24, y: 42 };
+
+  const japonesLabel: Ponto =
+    versao === "desktop"
+      ? { x: 24, y: 20.4 }
+      : { x: 24, y: 22 };
 
   const progressoDeserto = Math.min(passos, REQUISITO_FLORES);
+  const progressoFloresCard = Math.min(
+    REQUISITO_JARDIM_DAS_FLORES,
+    Math.max(0, pontuacaoTotal - REQUISITO_FLORES),
+  );
+  const progressoJaponesCard = japonesAtivo ? progressoNoJardim : 0;
+  const textoProgressoFlores = pontuacaoTotal <= REQUISITO_FLORES
+    ? "Bloqueado"
+    : `${progressoFloresCard} de ${REQUISITO_JARDIM_DAS_FLORES} passos`;
+  const textoProgressoJapones = pontuacaoTotal >= INICIO_JARDIM_JAPONES
+    ? `${progressoJaponesCard} de ${totalPassos} passos`
+    : "Bloqueado";
+  const percentualFlores = Math.min(
+    100,
+    (progressoFloresCard / REQUISITO_JARDIM_DAS_FLORES) * 100,
+  );
+  const percentualJapones = japonesAtivo
+    ? Math.min(
+        100,
+        (progressoJaponesCard / REQUISITO_JARDIM_JAPONES) * 100,
+      )
+    : 0;
 
   return (
     <div className={`mapa-overlay ${versao}`}>
-      <div
-        className={`proximo-jardim-label ${floresAtivo ? "desbloqueado" : ""}`}
-        style={posicao(floresLabel)}
-        role="status"
-      >
-        <strong>Jardim das Flores</strong>
-
-        <small>
-          {!floresAtivo
-            ? "Bloqueado"
-            : comemorando
-              ? "Desbloqueado!"
-              : `${progressoNoJardim} de ${totalPassos} passos`}
-        </small>
-      </div>
+      {versao === "desktop" ? (
+        <>
+          <div
+            className="area jardim-label-card"
+            style={posicao(floresLabel)}
+            role="status"
+          >
+            <div className="jardim-atual-card">
+              <strong>
+                Jardim das Flores
+                {pontuacaoTotal >= INICIO_JARDIM_JAPONES
+                  ? " · Concluído"
+                  : ""}
+              </strong>
+              <span>{textoProgressoFlores}</span>
+              <div
+                className="barra-progresso"
+                aria-label={`${progressoFloresCard} de ${REQUISITO_JARDIM_DAS_FLORES} passos`}
+              >
+                <div
+                  className="barra-progresso-preenchimento"
+                  style={{ width: `${percentualFlores}%` }}
+                />
+              </div>
+            </div>
+          </div>
+          <div
+            className="area jardim-label-card"
+            style={posicao(japonesLabel)}
+            role="status"
+          >
+            <div className="jardim-atual-card">
+              <strong>Jardim Japonês</strong>
+              <span>{textoProgressoJapones}</span>
+              <div
+                className="barra-progresso"
+                aria-label={`${progressoJaponesCard} de ${REQUISITO_JARDIM_JAPONES} passos`}
+              >
+                <div
+                  className="barra-progresso-preenchimento"
+                  style={{ width: `${percentualJapones}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div
+            className={`proximo-jardim-label ${floresAtivo ? "desbloqueado" : ""}`}
+            style={posicao(floresLabel)}
+            role="status"
+          >
+            <strong>
+              Jardim das Flores
+              {pontuacaoTotal >= INICIO_JARDIM_JAPONES ? " · Concluído" : ""}
+            </strong>
+            <small>{textoProgressoFlores}</small>
+            <div className="barra-progresso" aria-label={`${progressoFloresCard} de ${REQUISITO_JARDIM_DAS_FLORES} passos`}>
+              <div className="barra-progresso-preenchimento" style={{ width: `${percentualFlores}%` }} />
+            </div>
+          </div>
+          <div
+            className={`proximo-jardim-label ${japonesAtivo ? "desbloqueado" : ""}`}
+            style={posicao(japonesLabel)}
+            role="status"
+          >
+            <strong>Jardim Japonês</strong>
+            <small>{textoProgressoJapones}</small>
+            <div className="barra-progresso" aria-label={`${progressoJaponesCard} de ${totalPassos} passos`}>
+              <div className="barra-progresso-preenchimento" style={{ width: `${percentualJapones}%` }} />
+            </div>
+          </div>
+        </>
+      )}
 
       {floresAtivo && comemorando && (
         <div
@@ -365,13 +477,10 @@ function MapaOverlay({
         </span>
       </button>
 
-      <div
-        className="area deserto"
-        style={posicao(config.deserto)}
-      >
+      <div className="area deserto" style={posicao(config.deserto)}>
         <div className="jardim-atual-card">
           <strong>
-            {floresAtivo
+            {pontuacaoTotal >= REQUISITO_FLORES
               ? "Jardim do Deserto · Concluído"
               : "Jardim do Deserto"}
           </strong>
@@ -402,9 +511,11 @@ function MapaOverlay({
 
       .area { position:absolute; transform:translate(-50%,-50%); border-radius:45%; }
       .flores-livre { display:flex; align-items:center; justify-content:center; }
-      .deserto span { background:#3e280fc9; border:1px solid #dfb76699; border-radius:2rem; padding:.3em .8em; color:#ffe4a8; text-align:center; font-size:1.1cqw; backdrop-filter:blur(4px); }
+      .deserto span,
+      .jardim-label-card span { background:#3e280fc9; border:1px solid #dfb76699; border-radius:2rem; padding:.3em .8em; color:#ffe4a8; text-align:center; font-size:1.1cqw; backdrop-filter:blur(4px); }
       .mobile .deserto span { font-size:2.8cqw; }
       .deserto { z-index:5; display:flex; justify-content:center; align-items:flex-end; padding-bottom:3%; }
+      .jardim-label-card { z-index:5; display:flex; justify-content:center; align-items:center; }
 
       .proximo-jardim-label {
         position:absolute;
@@ -426,33 +537,16 @@ function MapaOverlay({
         pointer-events:none;
       }
 
-      .proximo-jardim-label strong {
-        font-size:.9cqw;
-        line-height:1;
-      }
-
-      .proximo-jardim-label small {
-        font-size:.62cqw;
-        color:#fff0c6c7;
-        line-height:1;
-      }
-
+      .proximo-jardim-label strong { font-size:.9cqw; line-height:1; }
+      .proximo-jardim-label small { font-size:.62cqw; color:#fff0c6c7; line-height:1; }
       .proximo-jardim-label.desbloqueado {
         border-color:rgba(255,216,112,.72);
         background:rgba(66,43,14,.82);
       }
-
-      .mobile .proximo-jardim-label {
-        padding:.28rem .6rem;
-      }
-
-      .mobile .proximo-jardim-label strong {
-        font-size:2.7cqw;
-      }
-
-      .mobile .proximo-jardim-label small {
-        font-size:2.05cqw;
-      }
+      .mobile .proximo-jardim-label { padding:.28rem .6rem; }
+      .mobile .proximo-jardim-label strong { font-size:2.7cqw; }
+      .mobile .proximo-jardim-label small { font-size:2.05cqw; }
+      .mobile .proximo-jardim-label .barra-progresso { width:100%; height:.22rem; margin-top:.03rem; }
 
       .local-atual-halo {
         position:absolute;
@@ -530,7 +624,7 @@ function MapaOverlay({
         align-items:center;
         gap:.28rem;
         border:1px solid #dfb76699;
-        border-radius:1rem;
+        border-radius:1.5rem;
         background:#3e280fd9;
         padding:.5rem .75rem;
         color:#ffe4a8;
@@ -569,6 +663,27 @@ function MapaOverlay({
       .mobile .jardim-atual-card {
         min-width:8.5rem;
         padding:.42rem .65rem;
+      }
+
+      .mobile .deserto .jardim-atual-card {
+        min-width:0;
+        border-color:rgba(241,210,122,.48);
+        border-radius:999px;
+        background:rgba(42,27,13,.76);
+        padding:.28rem .6rem;
+        gap:.16rem;
+        box-shadow:0 6px 18px rgba(0,0,0,.22);
+      }
+
+      .mobile .deserto .jardim-atual-card > span {
+        border:0;
+        border-radius:0;
+        background:transparent;
+        padding:0;
+      }
+
+      .mobile .jardim-label-card span {
+        font-size:2.8cqw;
       }
 
       .mobile .jardim-atual-card strong {

@@ -5,7 +5,7 @@
  * no app começam em /imagens/...
  */
 
-export type JardimId = "deserto" | "flores";
+export type JardimId = "deserto" | "flores" | "japones";
 
 /** Preload compartilhado pelo cenário e pelo painel de itens do jardim. */
 export function preloadImagem(src: string) {
@@ -104,6 +104,31 @@ const JARDINS: Record<JardimId, ConfiguracaoJardim> = {
       )}_flores_paisagem.png`;
     },
   },
+
+  /* =========================================================
+     JARDIM 3 — JAPONÊS
+     ========================================================= */
+
+  japones: {
+    nome: "Jardim Japonês",
+    pasta: "japones",
+
+    /**
+     * Os arquivos vão de 00 a 11.
+     * O arquivo 00 representa o início; os passos 1 a 11
+     * selecionam os arquivos 01 a 11.
+     */
+    etapaVisualMinima: 0,
+    etapaVisualMaxima: 11,
+
+    // Ex.: 00_japones_9_16.png ... 11_japones_9_16.png
+    nomeArquivoMobile: (etapa) =>
+      `${String(etapa).padStart(2, "0")}_japones_9_16.png`,
+
+    // Ex.: 00_japones_paisagem.png ... 11_japones_paisagem.png
+    nomeArquivoDesktop: (etapa) =>
+      `${String(etapa).padStart(2, "0")}_japones_paisagem.png`,
+  },
 };
 
 /**
@@ -127,6 +152,12 @@ const JARDINS: Record<JardimId, ConfiguracaoJardim> = {
  * 8 -> arquivo 11
  * 9 -> continua no arquivo 11
  * 10 -> continua no arquivo 11
+ *
+ * Japonês:
+ * 0 -> arquivo 00
+ * 1 -> arquivo 01
+ * ...
+ * 11 -> arquivo 11
  */
 export function getEtapaVisualJardim(
   jardimId: JardimId,
