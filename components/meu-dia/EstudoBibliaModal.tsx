@@ -22,6 +22,7 @@ type Props = {
 
 const CARTAO = "rounded-2xl border border-white/10 bg-[#151515] p-3 sm:p-4";
 const BOTAO = "rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5dc6a1] disabled:opacity-40";
+const BOTAO_VOLTAR = "cursor-pointer border-none bg-transparent px-3 py-2 text-center text-[0.95rem] font-semibold text-[var(--color-2)] transition hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-2)] disabled:cursor-not-allowed disabled:opacity-40";
 
 export function EstudoBibliaModal({
   usuarioId, tarefaId, dataReferencia, concluida, onFechar, onSalvar,
@@ -686,12 +687,12 @@ export function EstudoBibliaModal({
               </div>
               </>
             ) : etapa === "pergunta" ? (
-              <div className="flex justify-start">
-                <button type="button" className={BOTAO} disabled={salvando} onClick={retornarParaCapitulos}>‹ Voltar aos capítulos</button>
+              <div className="flex justify-center">
+                <button type="button" className={BOTAO_VOLTAR} disabled={salvando} onClick={retornarParaCapitulos}>Voltar</button>
               </div>
             ) : (
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <button type="button" className={BOTAO} disabled={salvando} onClick={retornarParaPergunta}>‹ Voltar</button>
+                <button type="button" className={BOTAO_VOLTAR} disabled={salvando} onClick={retornarParaPergunta}>Voltar</button>
                 <span className="text-center text-xs text-white/70">
                   {versiculoId ? "A dúvida em edição também será salva." : `${duvidas.length} dúvida(s) neste capítulo`}
                 </span>
