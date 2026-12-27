@@ -427,12 +427,19 @@ export function EstudoBibliaModal({
       onCancel={e => { e.preventDefault(); fechar(); }}
       className="m-auto max-h-[92dvh] w-[calc(100%-16px)] max-w-[1000px] overflow-y-auto overscroll-contain rounded-[22px] border border-white/10 bg-[#0b0b0b] p-0 text-white shadow-2xl backdrop:bg-black/80 sm:w-[calc(100%-48px)]"
     >
-      <header ref={cabecalho} className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#0b0b0b] px-4 py-3 sm:px-6 lg:static">
-        <div>
-          <h2 id="estudo-biblia-titulo" className="text-xl font-bold text-[#e9891d] sm:text-2xl">Estudo da Bíblia</h2>
-          <p className="mt-0.5 text-xs text-white/65">{dataLegivel}</p>
+      <header ref={cabecalho} className="sticky top-0 z-20 border-b border-white/10 bg-[#0b0b0b] px-4 py-3 sm:px-6 lg:static">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 id="estudo-biblia-titulo" className="text-xl font-bold text-[#e9891d] sm:text-2xl">Estudo da Bíblia</h2>
+            <p className="mt-0.5 text-xs text-white/65">{dataLegivel}</p>
+          </div>
+          <button type="button" disabled={salvando} className={BOTAO} onClick={fechar}>Fechar</button>
         </div>
-        <button type="button" disabled={salvando} className={BOTAO} onClick={fechar}>Fechar</button>
+        {mapaVertical && etapa === "capitulos" && !carregando && livros.length > 0 && (
+          <div className="mt-2.5 border-t border-white/10 pt-2.5">
+            {renderLegenda(false)}
+          </div>
+        )}
       </header>
 
       {carregando ? (
@@ -670,7 +677,6 @@ export function EstudoBibliaModal({
             {mensagemSucesso && <p role="status" className="mb-2 text-center text-sm font-semibold text-[#5dc6a1]">{mensagemSucesso}</p>}
             {etapa === "capitulos" ? (
               <>
-                {mapaVertical && <div className="mb-3 border-b border-white/10 pb-2">{renderLegenda(false)}</div>}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <button type="button" className={BOTAO} disabled={salvando} onClick={fechar}>{registradosHoje.length ? "Concluir" : "Fechar"}</button>
                 <span className="text-center text-sm font-semibold text-[#5dc6a1]">{registradosHoje.length} capítulo(s) registrado(s) hoje</span>
