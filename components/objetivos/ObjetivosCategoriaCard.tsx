@@ -12,6 +12,8 @@ type Props = {
   onDelete: (objetivoId: string) => Promise<void>;
   defaultOpen?: boolean;
   expandirTudo?: boolean;
+  somenteLeitura?: boolean;
+  edicaoBloqueada?: boolean;
 };
 
 function ObjetivosCategoriaCardComponent({
@@ -22,6 +24,8 @@ function ObjetivosCategoriaCardComponent({
   onDelete,
   defaultOpen = false,
   expandirTudo = false,
+  somenteLeitura = false,
+  edicaoBloqueada = false,
 }: Props) {
   const cor = grupo.categoria.cor;
   const [aberto, setAberto] = useState(defaultOpen);
@@ -114,6 +118,8 @@ function ObjetivosCategoriaCardComponent({
               corCategoria={cor}
               isSaving={savingIdsSet.has(objetivo.id)}
               isDeleting={deletingIdsSet.has(objetivo.id)}
+              somenteLeitura={somenteLeitura}
+              edicaoBloqueada={edicaoBloqueada}
               onSaveProgress={onSaveProgress}
               onDelete={onDelete}
             />
@@ -134,7 +140,9 @@ export const ObjetivosCategoriaCard = memo(
       prevProps.onSaveProgress === nextProps.onSaveProgress &&
       prevProps.onDelete === nextProps.onDelete &&
       prevProps.defaultOpen === nextProps.defaultOpen &&
-      prevProps.expandirTudo === nextProps.expandirTudo
+      prevProps.expandirTudo === nextProps.expandirTudo &&
+      prevProps.somenteLeitura === nextProps.somenteLeitura &&
+      prevProps.edicaoBloqueada === nextProps.edicaoBloqueada
     );
   }
 );

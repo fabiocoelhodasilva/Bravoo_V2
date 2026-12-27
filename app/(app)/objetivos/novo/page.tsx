@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { NovoObjetivoForm } from "@/components/objetivos/NovoObjetivoForm";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -10,6 +10,8 @@ import {
 } from "@/lib/objetivos/objetivos-service";
 import { createObjetivoAction } from "@/app/actions/objetivos";
 import { getObjetivosPageCssVars } from "@/lib/objetivos/objetivos-utils";
+import { anoEditavel, lerAnoSelecionado, obterAnoVigente } from "@/lib/objetivos/objetivos-ano";
+import { invalidarCacheObjetivos } from "@/lib/objetivos/objetivos-cache";
 
 type CategoriaOption = {
   id: string;
@@ -20,7 +22,19 @@ type CategoriaOption = {
 };
 
 export default function NovoObjetivoPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-black text-white flex items-center justify-center">Carregando…</div>}>
+      <NovoObjetivoPageContent />
+    </Suspense>
+  );
+}
+
+function NovoObjetivoPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const anoVigente = obterAnoVigente();
+  const anoOrigem = lerAnoSelecionado(searchParams.get("ano"), anoVigente);
+  const anoInicial = anoEditavel(anoOrigem, anoVigente) ? anoOrigem : anoVigente;
   const { perfilAtivo, loading } = useAuth();
 
   const [categorias, setCategorias] = useState<CategoriaOption[]>([]);
@@ -55,11 +69,13 @@ export default function NovoObjetivoPage() {
   }
 
   async function handleSubmit(values: {
+    anoReferencia: number;
     categoriaId: string;
     titulo: string;
     dataPrevistaConclusao: string;
   }) {
     const result = await createObjetivoAction({
+      anoReferencia: values.anoReferencia,
       categoriaId: values.categoriaId,
       titulo: values.titulo,
       dataPrevistaConclusao: values.dataPrevistaConclusao || null,
@@ -69,7 +85,10 @@ export default function NovoObjetivoPage() {
       throw new Error(result.message);
     }
 
-    router.push("/objetivos");
+    if (perfilAtivo?.id) {
+      invalidarCacheObjetivos(perfilAtivo.id, values.anoReferencia);
+    }
+    router.push(`/objetivos?ano=${values.anoReferencia}`);
     router.refresh();
   }
 
@@ -122,10 +141,13 @@ export default function NovoObjetivoPage() {
         </p>
 
         <NovoObjetivoForm
+          key={anoInicial}
+          anoInicial={anoInicial}
+          anoVigente={anoVigente}
           categorias={categorias}
           loadingCategorias={loadingCategorias}
           onSubmit={handleSubmit}
-          onCancel={() => router.push("/objetivos")}
+          onCancel={() => router.push(`/objetivos?ano=${anoOrigem}`)}
         />
       </div>
     </main>

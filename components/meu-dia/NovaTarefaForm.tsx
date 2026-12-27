@@ -2,15 +2,27 @@
 
 import { useState } from "react";
 
+export type SugestaoTarefa = {
+  id: string;
+  codigo: string;
+  titulo: string;
+};
+
 export type NovaTarefaFormValues = {
   titulo: string;
   descricao: string;
+  dataInicio: string;
+  sugestaoId: string | null;
   recorrente: boolean;
   frequencia: "diaria" | "semanal" | null;
   diasSemana: number[];
 };
 
 type Props = {
+  dataHoje: string;
+  sugestoes: SugestaoTarefa[];
+  carregandoSugestoes: boolean;
+  erroSugestoes: boolean;
   onSubmit: (values: NovaTarefaFormValues) => Promise<void>;
   onCancel: () => void;
 };
@@ -30,8 +42,17 @@ const DIAS_SEMANA_OPCOES = [
   { valor: 6, label: "Sáb" },
 ];
 
-export function NovaTarefaForm({ onSubmit, onCancel }: Props) {
+export function NovaTarefaForm({
+  dataHoje,
+  sugestoes,
+  carregandoSugestoes,
+  erroSugestoes,
+  onSubmit,
+  onCancel,
+}: Props) {
   const [titulo, setTitulo] = useState("");
+  const [sugestaoId, setSugestaoId] = useState<string | null>(null);
+  const [dataInicio, setDataInicio] = useState(dataHoje);
   const [recorrente, setRecorrente] = useState(false);
   const [frequencia, setFrequencia] = useState<"diaria" | "semanal" | null>(
     null
@@ -39,6 +60,29 @@ export function NovaTarefaForm({ onSubmit, onCancel }: Props) {
   const [diasSemana, setDiasSemana] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const [mensagem, setMensagem] = useState<MensagemState>(null);
+
+  /* =========================================================
+     Sugestões: seleção explícita, sem ícones ou categorias
+  ========================================================= */
+  function handleSelecionarSugestao(sugestao: SugestaoTarefa) {
+    if (sugestaoId === sugestao.id) {
+      setSugestaoId(null);
+      return;
+    }
+
+    setSugestaoId(sugestao.id);
+    setTitulo(sugestao.titulo);
+  }
+
+  function handleAlterarTitulo(valor: string) {
+    setTitulo(valor);
+
+    // Ao personalizar o texto, a tarefa volta a ser uma tarefa livre.
+    const selecionada = sugestoes.find((sugestao) => sugestao.id === sugestaoId);
+    if (selecionada && valor !== selecionada.titulo) {
+      setSugestaoId(null);
+    }
+  }
 
   function alternarDiaSemana(valor: number) {
     setDiasSemana((prev) =>
@@ -75,6 +119,15 @@ export function NovaTarefaForm({ onSubmit, onCancel }: Props) {
       return;
     }
 
+    // Hoje é o padrão, mas o usuário pode planejar uma tarefa futura.
+    if (!dataInicio || dataInicio < dataHoje) {
+      setMensagem({
+        tipo: "erro",
+        texto: "Escolha a data de hoje ou uma data futura.",
+      });
+      return;
+    }
+
     if (recorrente && !frequencia) {
       setMensagem({
         tipo: "erro",
@@ -98,6 +151,8 @@ export function NovaTarefaForm({ onSubmit, onCancel }: Props) {
       await onSubmit({
         titulo: tituloLimpo,
         descricao: "",
+        dataInicio,
+        sugestaoId,
         recorrente,
         frequencia,
         diasSemana,
@@ -137,10 +192,81 @@ export function NovaTarefaForm({ onSubmit, onCancel }: Props) {
               required
               placeholder="Ex: Ler 10 páginas"
               value={titulo}
-              onChange={(e) => setTitulo(e.target.value)}
+              onChange={(e) => handleAlterarTitulo(e.target.value)}
               className="w-full rounded-[12px] border-2 bg-black px-3 py-[10px] text-[0.9rem] text-white placeholder:text-white/30 focus:outline-none"
               style={{
                 borderColor: "var(--color-4)",
+              }}
+            />
+          </div>
+
+          {/* Sugestões carregadas do Supabase, exibidas somente como texto */}
+          {(carregandoSugestoes || erroSugestoes || sugestoes.length > 0) && (
+            <div className="mb-4 flex flex-col gap-2">
+              <div className="text-[0.86rem] font-medium text-[#dddddd]">
+                Sugestões
+              </div>
+
+              {carregandoSugestoes ? (
+                <p className="text-[0.8rem] text-white/55">
+                  Carregando sugestões...
+                </p>
+              ) : erroSugestoes ? (
+                <p className="text-[0.8rem] text-white/55">
+                  Sugestões indisponíveis no momento.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {sugestoes.map((sugestao) => {
+                    const selecionada = sugestaoId === sugestao.id;
+
+                    return (
+                      <button
+                        key={sugestao.id}
+                        type="button"
+                        aria-pressed={selecionada}
+                        disabled={saving}
+                        onClick={() => handleSelecionarSugestao(sugestao)}
+                        className={`rounded-[12px] border px-3 py-2 text-[0.9rem] font-medium transition disabled:opacity-70 ${
+                          selecionada ? "text-black" : "text-white"
+                        }`}
+                        style={{
+                          background: selecionada
+                            ? "var(--color-4)"
+                            : "transparent",
+                          borderColor: "var(--color-4)",
+                        }}
+                      >
+                        {sugestao.titulo}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Data da tarefa ou início da sequência recorrente */}
+          <div className="mb-4 flex w-full flex-col gap-2 sm:max-w-[260px]">
+            <label
+              htmlFor="data_inicio"
+              className="text-[0.86rem] font-medium text-[#dddddd]"
+            >
+              Data de início *
+            </label>
+
+            <input
+              id="data_inicio"
+              type="date"
+              required
+              min={dataHoje}
+              value={dataInicio}
+              disabled={saving}
+              onChange={(e) => setDataInicio(e.target.value)}
+              className="w-full min-w-0 rounded-[12px] border-2 bg-black px-3 py-[10px] text-[0.9rem] text-white focus:outline-none disabled:opacity-70"
+              style={{
+                borderColor: "var(--color-4)",
+                colorScheme: "dark",
               }}
             />
           </div>

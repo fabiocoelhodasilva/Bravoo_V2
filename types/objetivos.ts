@@ -10,6 +10,7 @@ export type ObjetivoCategoria = {
 export type Objetivo = {
   id: string;
   usuario_id: string;
+  ano_referencia: number;
   categoria_id: string | null;
   titulo: string;
   data_inicio?: string | null;

@@ -10,6 +10,8 @@ type Props = {
   corCategoria: string;
   isSaving: boolean;
   isDeleting: boolean;
+  somenteLeitura?: boolean;
+  edicaoBloqueada?: boolean;
   onSaveProgress: (objetivoId: string, progresso: number) => Promise<void>;
   onDelete: (objetivoId: string) => Promise<void>;
 };
@@ -19,6 +21,8 @@ function ObjetivoItemCardComponent({
   corCategoria,
   isSaving,
   isDeleting,
+  somenteLeitura = false,
+  edicaoBloqueada = false,
   onSaveProgress,
   onDelete,
 }: Props) {
@@ -34,13 +38,14 @@ function ObjetivoItemCardComponent({
   }, [objetivo.progresso_percentual]);
 
   function handleChange(nextValue: number) {
+    if (somenteLeitura || edicaoBloqueada || isDeleting || isSaving) return;
     const safeValue = clampProgress(nextValue);
     setValor(safeValue);
     valorRef.current = safeValue;
   }
 
   async function handleCommit() {
-    if (salvandoRef.current || isDeleting) return;
+    if (salvandoRef.current || isDeleting || isSaving || somenteLeitura || edicaoBloqueada) return;
 
     salvandoRef.current = true;
 
@@ -124,13 +129,15 @@ function ObjetivoItemCardComponent({
           {objetivo.titulo || "Sem título"}
         </div>
 
-        <DeleteButton
-          onClick={() => onDelete(objetivo.id)}
-          disabled={isDeleting}
-          ariaLabel={`Excluir objetivo ${objetivo.titulo || ""}`.trim()}
-          title="Excluir objetivo"
-          className="mt-0 h-6 w-6 border-0 bg-transparent p-0 text-white/45 hover:bg-transparent hover:text-[#ff8f8f]"
-        />
+        {!somenteLeitura && (
+          <DeleteButton
+            onClick={() => onDelete(objetivo.id)}
+            disabled={isDeleting || isSaving || edicaoBloqueada}
+            ariaLabel={`Excluir objetivo ${objetivo.titulo || ""}`.trim()}
+            title="Excluir objetivo"
+            className="mt-0 h-6 w-6 border-0 bg-transparent p-0 text-white/45 hover:bg-transparent hover:text-[#ff8f8f]"
+          />
+        )}
       </div>
 
       <div className="mt-0.5 flex items-center gap-2">
@@ -152,8 +159,8 @@ function ObjetivoItemCardComponent({
               void handleCommit();
             }
           }}
-          disabled={isDeleting}
-          className="objetivo-range min-w-0 flex-1 cursor-pointer"
+          disabled={isDeleting || isSaving || somenteLeitura || edicaoBloqueada}
+          className="objetivo-range min-w-0 flex-1 cursor-pointer disabled:cursor-default"
           aria-label={`Progresso do objetivo ${objetivo.titulo || "sem título"}`}
         />
 
@@ -183,6 +190,8 @@ export const ObjetivoItemCard = memo(
       prevProps.corCategoria === nextProps.corCategoria &&
       prevProps.isSaving === nextProps.isSaving &&
       prevProps.isDeleting === nextProps.isDeleting &&
+      prevProps.somenteLeitura === nextProps.somenteLeitura &&
+      prevProps.edicaoBloqueada === nextProps.edicaoBloqueada &&
       prevProps.onSaveProgress === nextProps.onSaveProgress &&
       prevProps.onDelete === nextProps.onDelete
     );

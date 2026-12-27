@@ -4,8 +4,8 @@
    Imports
 ========================================================= */
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { ObjetivosPageView } from "@/components/objetivos/ObjetivosPageView";
 import { useAuth } from "@/context/AuthContext";
@@ -23,49 +23,51 @@ import {
 import { clampProgress } from "@/lib/objetivos/objetivos-utils";
 import type { Objetivo } from "@/types/objetivos";
 
-/* =========================================================
-   Constantes
-========================================================= */
-
-const CACHE_PREFIX = "bravoo_objetivos_usuario_";
-
-/* =========================================================
-   Funções auxiliares de cache
-========================================================= */
-
-function getCacheKey(userId: string) {
-  return `${CACHE_PREFIX}${userId}`;
-}
-
-function carregarObjetivosDoCache(userId: string): Objetivo[] | null {
-  try {
-    const cache = sessionStorage.getItem(getCacheKey(userId));
-    if (!cache) return null;
-
-    return JSON.parse(cache) as Objetivo[];
-  } catch {
-    return null;
-  }
-}
-
-function salvarObjetivosNoCache(userId: string, objetivos: Objetivo[]) {
-  try {
-    sessionStorage.setItem(getCacheKey(userId), JSON.stringify(objetivos));
-  } catch {
-    // Evita quebrar a página caso o navegador bloqueie o sessionStorage.
-  }
-}
+import { anoEditavel, anoVisualizavel, lerAnoSelecionado, obterAnoVigente } from "@/lib/objetivos/objetivos-ano";
+import { carregarObjetivosDoCache, salvarObjetivosNoCache } from "@/lib/objetivos/objetivos-cache";
 
 /* =========================================================
    Componente principal
 ========================================================= */
 
 export default function ObjetivosPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-black text-white flex items-center justify-center">Carregando objetivos...</div>}>
+      <ObjetivosPageRouter />
+    </Suspense>
+  );
+}
+
+function ObjetivosPageRouter() {
+  const searchParams = useSearchParams();
+  const { perfilAtivo } = useAuth();
+  const anoVigente = obterAnoVigente();
+  const anoSelecionado = lerAnoSelecionado(searchParams.get("ano"), anoVigente);
+
+  // A chave impede que estado, requisições ou modais de outro perfil/ano
+  // apareçam durante uma navegação.
+  return (
+    <ObjetivosPageContent
+      key={`${perfilAtivo?.id ?? "sem-perfil"}:${anoSelecionado}`}
+      anoSelecionado={anoSelecionado}
+      anoVigente={anoVigente}
+    />
+  );
+}
+
+function ObjetivosPageContent({
+  anoSelecionado,
+  anoVigente,
+}: {
+  anoSelecionado: number;
+  anoVigente: number;
+}) {
   const router = useRouter();
   const { perfilAtivo, loading } = useAuth();
 
   const [objetivos, setObjetivos] = useState<Objetivo[]>([]);
   const [loadingMessage, setLoadingMessage] = useState("Carregando objetivos...");
+  const [carregandoObjetivos, setCarregandoObjetivos] = useState(true);
 
   const [savingIds, setSavingIds] = useState<string[]>([]);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
@@ -82,42 +84,45 @@ export default function ObjetivosPage() {
      Carrega objetivos com cache rápido + atualização real
   ========================================================= */
 
-  const reloadObjetivos = useCallback(async () => {
+  useEffect(() => {
     const userId = perfilAtivo?.id;
-    if (!userId) return;
+    if (loading || !userId) return;
 
-    const objetivosCache = carregarObjetivosDoCache(userId);
-
-    if (objetivosCache) {
+    let ativo = true;
+    const objetivosCache = carregarObjetivosDoCache(userId, anoSelecionado);
+    if (objetivosCache !== null) {
       setObjetivos(objetivosCache);
-      setLoadingMessage(
-        objetivosCache.length === 0 ? "Nenhum objetivo cadastrado." : ""
-      );
+      setLoadingMessage("");
     }
+    setCarregandoObjetivos(true);
 
-    try {
-      const objetivosData = await fetchObjetivosByUser(userId);
-
-      setObjetivos(objetivosData);
-      salvarObjetivosNoCache(userId, objetivosData);
-
-      setLoadingMessage(
-        objetivosData.length === 0 ? "Nenhum objetivo cadastrado." : ""
-      );
-    } catch (error) {
-      console.error("Erro ao recarregar objetivos:", error);
-
-      if (!objetivosCache) {
-        setLoadingMessage("Erro ao carregar.");
+    async function carregar() {
+      try {
+        const objetivosData = await fetchObjetivosByUser(userId!, anoSelecionado);
+        if (!ativo) return;
+        setObjetivos(objetivosData);
+        salvarObjetivosNoCache(userId!, anoSelecionado, objetivosData);
+        setLoadingMessage("");
+      } catch (error) {
+        if (!ativo) return;
+        console.error("Erro ao recarregar objetivos:", error);
+        setLoadingMessage(objetivosCache !== null
+          ? "Não foi possível atualizar os objetivos."
+          : "Erro ao carregar objetivos.");
+      } finally {
+        if (ativo) setCarregandoObjetivos(false);
       }
     }
-  }, [perfilAtivo?.id]);
 
-  useEffect(() => {
-    if (loading || !perfilAtivo?.id) return;
+    void carregar();
+    return () => { ativo = false; };
+  }, [loading, perfilAtivo?.id, anoSelecionado]);
 
-    void reloadObjetivos();
-  }, [loading, perfilAtivo?.id, reloadObjetivos]);
+  const handleSelecionarAno = useCallback((ano: number) => {
+    if (!anoVisualizavel(ano, anoVigente) || ano === anoSelecionado) return;
+    if (savingIds.length || deletingIds.length || showDeleteModal) return;
+    router.push(`/objetivos?ano=${ano}`);
+  }, [anoVigente, anoSelecionado, router, savingIds.length, deletingIds.length, showDeleteModal]);
 
   /* =========================================================
      Limpa mensagens temporárias
@@ -154,17 +159,19 @@ export default function ObjetivosPage() {
 
   const handleSaveProgress = useCallback(
     async (objetivoId: string, progresso: number) => {
+      if (!anoEditavel(anoSelecionado, anoVigente) || carregandoObjetivos) return;
+      const objetivo = objetivos.find((item) => item.id === objetivoId);
+      if (!objetivo || objetivo.ano_referencia !== anoSelecionado) return;
+
       const safeProgress = clampProgress(progresso);
       const userId = perfilAtivo?.id;
 
-      let progressoAnterior = 0;
-      let objetivosAtualizados: Objetivo[] = [];
+      const progressoAnterior = clampProgress(objetivo.progresso_percentual ?? 0);
 
       setObjetivos((prev) => {
-        objetivosAtualizados = prev.map((item) => {
+        const objetivosAtualizados = prev.map((item) => {
           if (item.id !== objetivoId) return item;
 
-          progressoAnterior = clampProgress(item.progresso_percentual ?? 0);
 
           return {
             ...item,
@@ -173,7 +180,7 @@ export default function ObjetivosPage() {
         });
 
         if (userId) {
-          salvarObjetivosNoCache(userId, objetivosAtualizados);
+          salvarObjetivosNoCache(userId, anoSelecionado, objetivosAtualizados);
         }
 
         return objetivosAtualizados;
@@ -209,7 +216,7 @@ export default function ObjetivosPage() {
           );
 
           if (userId) {
-            salvarObjetivosNoCache(userId, objetivosRestaurados);
+            salvarObjetivosNoCache(userId, anoSelecionado, objetivosRestaurados);
           }
 
           return objetivosRestaurados;
@@ -221,7 +228,7 @@ export default function ObjetivosPage() {
         setSavingIds((prev) => prev.filter((id) => id !== objetivoId));
       }
     },
-    [perfilAtivo?.id]
+    [perfilAtivo?.id, anoSelecionado, anoVigente, carregandoObjetivos, objetivos]
   );
 
   /* =========================================================
@@ -229,9 +236,11 @@ export default function ObjetivosPage() {
   ========================================================= */
 
   const handleDelete = useCallback(async (objetivoId: string): Promise<void> => {
+    if (!anoEditavel(anoSelecionado, anoVigente) || carregandoObjetivos) return;
+    if (!objetivos.some((item) => item.id === objetivoId && item.ano_referencia === anoSelecionado)) return;
     setObjetivoParaExcluir(objetivoId);
     setShowDeleteModal(true);
-  }, []);
+  }, [anoSelecionado, anoVigente, carregandoObjetivos, objetivos]);
 
   const closeDeleteModal = useCallback(() => {
     setShowDeleteModal(false);
@@ -242,7 +251,7 @@ export default function ObjetivosPage() {
     const objetivoId = objetivoParaExcluir;
     const userId = perfilAtivo?.id;
 
-    if (!objetivoId) return;
+    if (!objetivoId || !anoEditavel(anoSelecionado, anoVigente) || carregandoObjetivos) return;
 
     setDeletingIds((prev) =>
       prev.includes(objetivoId) ? prev : [...prev, objetivoId]
@@ -261,12 +270,10 @@ export default function ObjetivosPage() {
         const nextObjetivos = prev.filter((item) => item.id !== objetivoId);
 
         if (userId) {
-          salvarObjetivosNoCache(userId, nextObjetivos);
+          salvarObjetivosNoCache(userId, anoSelecionado, nextObjetivos);
         }
 
-        setLoadingMessage(
-          nextObjetivos.length === 0 ? "Nenhum objetivo cadastrado." : ""
-        );
+        setLoadingMessage("");
 
         return nextObjetivos;
       });
@@ -281,7 +288,7 @@ export default function ObjetivosPage() {
       setDeletingIds((prev) => prev.filter((id) => id !== objetivoId));
       closeDeleteModal();
     }
-  }, [objetivoParaExcluir, perfilAtivo?.id, closeDeleteModal]);
+  }, [objetivoParaExcluir, perfilAtivo?.id, closeDeleteModal, anoSelecionado, anoVigente, carregandoObjetivos]);
 
   /* =========================================================
      Estado de carregamento inicial
@@ -307,6 +314,10 @@ export default function ObjetivosPage() {
     <>
       <ObjetivosPageView
         objetivos={objetivos}
+        anoSelecionado={anoSelecionado}
+        anoVigente={anoVigente}
+        onSelecionarAno={handleSelecionarAno}
+        edicaoBloqueada={carregandoObjetivos}
         loadingMessage={loadingMessage}
         savingIds={savingIds}
         deletingIds={deletingIds}

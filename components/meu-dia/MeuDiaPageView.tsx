@@ -14,12 +14,14 @@ type Tarefa = {
   titulo: string;
   concluida: boolean;
   recorrente: boolean;
+  estudoBiblico?: boolean;
 };
 
 type Props = {
   onLogout: () => Promise<void>;
   tarefasIniciais?: Tarefa[];
   onToggleTarefa?: (id: string) => Promise<void> | void;
+  onAbrirEstudoBiblico?: (id: string) => void;
   onDeleteTarefa?: (
     id: string,
     tipoExclusao: TipoExclusaoTarefa
@@ -70,6 +72,7 @@ export function MeuDiaPageView({
   onLogout,
   tarefasIniciais = [],
   onToggleTarefa,
+  onAbrirEstudoBiblico,
   onDeleteTarefa,
   salvandoIds = [],
   deletingIds = [],
@@ -111,6 +114,12 @@ export function MeuDiaPageView({
 
     const tarefaAtual = tarefas.find((tarefa) => tarefa.id === id);
     if (!tarefaAtual) return;
+
+    // Tarefas de estudo abrem o mapa, sem marcar a conclusão antecipadamente.
+    if (tarefaAtual.estudoBiblico) {
+      onAbrirEstudoBiblico?.(id);
+      return;
+    }
 
     const novoStatus = !tarefaAtual.concluida;
 

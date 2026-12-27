@@ -14,6 +14,8 @@ import {
   MeuDiaPageView,
   type TipoExclusaoTarefa,
 } from "@/components/meu-dia/MeuDiaPageView";
+import { EstudoBibliaModal } from "@/components/meu-dia/EstudoBibliaModal";
+import { salvarEstudoBiblico, type SelecaoEstudoBiblia } from "@/lib/meu-dia/estudo-biblia-service";
 import MandalaConquistadaModal from "@/components/gamification/MandalaConquistadaModal";
 import JoiaConquistadaModal from "@/components/gamification/JoiaConquistadaModal";
 import { JOIAS } from "@/components/gamification/JoiaIcon";
@@ -27,7 +29,9 @@ import { carregarJoiasSemana } from "@/lib/gamificacao/geral/carregar-joias-sema
 ========================================================= */
 
 const MATERIA_MEU_DIA_ID = "7f5e2d41-9c84-4d2a-b8c1-1f4e8a6b7001";
-const CACHE_PREFIX = "bravoo_meu_dia_v2_";
+const CACHE_PREFIX = "bravoo_meu_dia_v3_";
+// Identificador estável da sugestão cadastrada no Bravoo.
+const SUGESTAO_ESTUDO_BIBLIA_ID = "68d61ff6-e275-46af-ac9c-8d06ef3eb15e";
 const EVENTO_JOIA_CONQUISTADA = "bravoo:joia-conquistada";
 const JOIA_MEU_DIA = JOIAS.laranja;
 const IMAGEM_JOIA_MEU_DIA = JOIA_MEU_DIA.imagem;
@@ -42,27 +46,17 @@ type TarefaMeuDia = {
   concluida: boolean;
   recorrente: boolean;
   dataInicio: string | null;
+  estudoBiblico: boolean;
 };
 
 type MeuDiaHojeStatusRow = {
   tarefa_id: string;
-  usuario_id: string;
   titulo: string;
-  descricao: string | null;
-  ativa: boolean;
-  recorrente: boolean;
-  frequencia: string | null;
-  dias_semana: number[] | null;
-  data_inicio: string | null;
-  data_fim: string | null;
-  tarefa_created_at: string;
-  tarefa_updated_at: string;
-  tarefa_realizada_id: string | null;
   concluida: boolean;
-  concluida_em: string | null;
-  data_referencia: string | null;
-  realizada_created_at: string | null;
-  realizada_updated_at: string | null;
+  recorrente: boolean;
+  data_inicio: string | null;
+  sugestao_id: string | null;
+  sugestao_codigo: string | null;
 };
 
 type MeuDiaCache = {
@@ -197,6 +191,8 @@ function formatarTarefasMeuDia(
     concluida: item.concluida,
     recorrente: item.recorrente,
     dataInicio: item.data_inicio,
+    estudoBiblico: item.sugestao_codigo === "estudo_biblia" ||
+      item.sugestao_id === SUGESTAO_ESTUDO_BIBLIA_ID,
   }));
 }
 
@@ -249,9 +245,25 @@ export default function MeuDiaPage() {
   const [mandalaPendente, setMandalaPendente] = useState(false);
   const [mandalaAberta, setMandalaAberta] = useState(false);
 
+  const [estudoAberto, setEstudoAberto] = useState<{
+    tarefaId: string;
+    usuarioId: string;
+    data: string;
+    concluida: boolean;
+  } | null>(null);
+  const salvandoEstudoRef = useRef(false);
+
   const [dataSelecionada, setDataSelecionada] = useState<string>(
     obterDataHojeLocal()
   );
+
+  // A janela fica vinculada ao perfil e à data em que foi aberta.
+  const contextoEstudoRef = useRef({ usuarioId: perfilAtivo?.id, data: dataSelecionada });
+  useEffect(() => {
+    contextoEstudoRef.current = { usuarioId: perfilAtivo?.id, data: dataSelecionada };
+    setEstudoAberto(prev => prev &&
+      prev.usuarioId === perfilAtivo?.id && prev.data === dataSelecionada ? prev : null);
+  }, [perfilAtivo?.id, dataSelecionada]);
 
   /* =========================================================
      Controle de montagem
@@ -363,7 +375,7 @@ export default function MeuDiaPage() {
           diasSeguidosAtualizado,
           joiasSemanaAtualizadas,
         ] = await Promise.all([
-          supabase.rpc("fn_next_meu_dia_status", {
+          supabase.rpc("fn_next_meu_dia_status_com_sugestao", {
             p_usuario_id: perfil.id,
             p_data: dataReferencia,
           }),
@@ -450,7 +462,7 @@ export default function MeuDiaPage() {
   const handleToggleTarefa = useCallback(
     async (tarefaId: string) => {
       const tarefaAtual = tarefas.find((item) => item.id === tarefaId);
-      if (!tarefaAtual) return;
+      if (!tarefaAtual || tarefaAtual.estudoBiblico) return;
 
       const idUsuario = usuarioId;
 
@@ -573,6 +585,83 @@ export default function MeuDiaPage() {
       joiasSemana,
     ]
   );
+
+  /* =========================================================
+     Estudo bíblico: salvamento atômico, sem conclusão antecipada.
+     A gamificação usa a mesma rotina já existente do Meu Dia.
+  ========================================================= */
+  function abrirEstudoBiblico(tarefaId: string) {
+    const tarefa = tarefas.find(item => item.id === tarefaId);
+    if (!tarefa?.estudoBiblico || !usuarioId || perfilAtivo?.id !== usuarioId ||
+        dataSelecionada !== obterDataHojeLocal()) return;
+    setEstudoAberto({
+      tarefaId, usuarioId, data: dataSelecionada, concluida: tarefa.concluida,
+    });
+  }
+
+  async function handleSalvarEstudoBiblico(selecao: SelecaoEstudoBiblia) {
+    const estudo = estudoAberto;
+    if (!estudo || salvandoEstudoRef.current ||
+        estudo.usuarioId !== perfilAtivo?.id ||
+        estudo.data !== dataSelecionada || estudo.data !== obterDataHojeLocal()) {
+      throw new Error("Estudo ou data não disponível.");
+    }
+    const { tarefaId, usuarioId: idUsuario, data } = estudo;
+    const contextoAindaValido = () => componenteAtivoRef.current &&
+      contextoEstudoRef.current.usuarioId === idUsuario &&
+      contextoEstudoRef.current.data === data;
+
+    salvandoEstudoRef.current = true;
+    setSalvandoIds(prev => prev.includes(tarefaId) ? prev : [...prev, tarefaId]);
+    try {
+      // A RPC conclui a tarefa somente depois de registrar leituras e dúvidas.
+      // Se falhar, nada é gravado e a janela mantém as escolhas.
+      const novaConclusao = await salvarEstudoBiblico(idUsuario, tarefaId, data, selecao);
+      limparCacheMeuDiaUsuario(idUsuario);
+      if (contextoAindaValido()) {
+        setTarefas(prev => prev.map(item =>
+          item.id === tarefaId ? { ...item, concluida: novaConclusao } : item
+        ));
+      }
+
+      // Uma falha de gamificação não deve desfazer uma leitura já confirmada.
+      if (contextoAindaValido()) {
+        try {
+          const resultadoJoia = await sincronizarJoiaMeuDiaPorConclusao(data);
+          if (contextoAindaValido()) {
+            if (resultadoJoia.joiaConquistada) {
+              setMandalaPendente(prev => prev || resultadoJoia.mandalaConquistada);
+              setJoiaConquistada(true);
+            } else if (resultadoJoia.mandalaConquistada) {
+              setMandalaAberta(true);
+            }
+            if (resultadoJoia.joiaConquistada || resultadoJoia.joiaRemovida) {
+              notificarAtualizacaoJoias();
+            }
+          }
+        } catch (error) {
+          registrarErroDev("Leitura salva; falha ao sincronizar joia:", error);
+        }
+        try {
+          const [total, dias, semana] = await Promise.all([
+            carregarTotalTopazios(idUsuario),
+            carregarDiasSeguidosMeuDia(idUsuario),
+            carregarJoiasSemanaMeuDia(idUsuario, data),
+          ]);
+          if (contextoAindaValido()) {
+            setTotalTopazios(total);
+            setDiasSeguidos(dias);
+            setJoiasSemana(semana);
+          }
+        } catch (error) {
+          registrarErroDev("Leitura salva; falha ao atualizar resumo:", error);
+        }
+      }
+    } finally {
+      salvandoEstudoRef.current = false;
+      setSalvandoIds(prev => prev.filter(id => id !== tarefaId));
+    }
+  }
 
   /* =========================================================
      Exclui tarefa
@@ -727,6 +816,7 @@ export default function MeuDiaPage() {
         onLogout={handleLogout}
         tarefasIniciais={carregando ? [] : tarefas}
         onToggleTarefa={handleToggleTarefa}
+        onAbrirEstudoBiblico={abrirEstudoBiblico}
         onDeleteTarefa={handleDeleteTarefa}
         salvandoIds={salvandoIds}
         deletingIds={deletingIds}
@@ -736,6 +826,19 @@ export default function MeuDiaPage() {
         diasSeguidos={diasSeguidos}
         joiasSemana={joiasSemana}
       />
+
+      {estudoAberto && estudoAberto.usuarioId === perfilAtivo?.id &&
+        estudoAberto.data === dataSelecionada && (
+          <EstudoBibliaModal
+            key={`${estudoAberto.usuarioId}:${estudoAberto.tarefaId}:${estudoAberto.data}`}
+            usuarioId={estudoAberto.usuarioId}
+            tarefaId={estudoAberto.tarefaId}
+            dataReferencia={estudoAberto.data}
+            concluida={estudoAberto.concluida}
+            onFechar={() => setEstudoAberto(prev => prev === estudoAberto ? null : prev)}
+            onSalvar={handleSalvarEstudoBiblico}
+          />
+        )}
 
       <MandalaConquistadaModal
         aberto={mandalaAberta}

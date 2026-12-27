@@ -12,9 +12,14 @@ import {
 import { ObjetivosResumo } from "./ObjetivosResumo";
 import { ObjetivosCategoriaCard } from "./ObjetivosCategoriaCard";
 import BottomNav from "../ui/BottomNav";
+import { ANO_INICIAL_OBJETIVOS } from "@/lib/objetivos/objetivos-ano";
 
 type Props = {
   objetivos: Objetivo[];
+  anoSelecionado: number;
+  anoVigente: number;
+  onSelecionarAno: (ano: number) => void;
+  edicaoBloqueada: boolean;
   loadingMessage?: string;
   savingIds: string[];
   deletingIds: string[];
@@ -25,6 +30,10 @@ type Props = {
 
 export function ObjetivosPageView({
   objetivos,
+  anoSelecionado,
+  anoVigente,
+  onSelecionarAno,
+  edicaoBloqueada,
   loadingMessage,
   savingIds,
   deletingIds,
@@ -46,6 +55,8 @@ export function ObjetivosPageView({
     [objetivos]
   );
 
+  const somenteLeitura = anoSelecionado < anoVigente;
+  const navegacaoBloqueada = savingIds.length > 0 || deletingIds.length > 0;
   const temObjetivos = objetivos.length > 0;
   const temMaisDeUmGrupo = grupos.length > 1;
 
@@ -75,16 +86,67 @@ export function ObjetivosPageView({
               Meus Objetivos
             </h1>
 
-            <Link
-              href="/objetivos/novo"
-              aria-label="Criar novo objetivo"
-              title="Criar novo objetivo"
-              className="absolute right-0 top-1/2 flex h-[34px] w-[34px] -translate-y-1/2 sm:h-[38px] sm:w-[38px] items-center justify-center rounded-full bg-[var(--color-2)] text-[1.3rem] font-bold text-black shadow-md transition active:scale-[0.95]"
-            >
-              +
-            </Link>
+            {!somenteLeitura && (
+              <Link
+                href={`/objetivos/novo?ano=${anoSelecionado}`}
+                aria-label="Criar novo objetivo"
+                title="Criar novo objetivo"
+                className="absolute right-0 top-1/2 flex h-[34px] w-[34px] -translate-y-1/2 sm:h-[38px] sm:w-[38px] items-center justify-center rounded-full bg-[var(--color-2)] text-[1.3rem] font-bold text-black shadow-md transition active:scale-[0.95]"
+              >
+                +
+              </Link>
+            )}
           </div>
         </div>
+
+        {/* Seletor de anos — mesmo padrão visual de Meu Dia */}
+        <section
+          className="mb-3 rounded-[22px] px-2 py-3 sm:px-3"
+          style={{
+            background:
+              "radial-gradient(700px 220px at 0% 0%, rgba(255,255,255,0.05), transparent 60%), linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015)), #0d0d0d",
+            border: "1px solid rgba(255,255,255,0.08)",
+            boxShadow:
+              "0 10px 24px rgba(0,0,0,0.25), 0 0 0 1px rgba(255,255,255,0.02) inset",
+          }}
+        >
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            <button
+              type="button"
+              aria-label="Ano anterior"
+              onClick={() => onSelecionarAno(anoSelecionado - 1)}
+              disabled={navegacaoBloqueada || anoSelecionado <= ANO_INICIAL_OBJETIVOS}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-[#103a30]/65 text-[1.25rem] text-white/80 transition hover:bg-white/[0.06] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-30 sm:h-9 sm:w-9"
+              style={{
+                borderColor: "#7df2c299",
+                boxShadow: anoSelecionado <= ANO_INICIAL_OBJETIVOS || navegacaoBloqueada ? "none" : "0 0 18px #7df2c255",
+              }}
+            >
+              ‹
+            </button>
+            <div className="flex min-w-0 flex-1 flex-col items-center justify-center" aria-live="polite">
+              <span className="text-[1.45rem] font-bold leading-tight text-[var(--color-2)] sm:text-[1.8rem]">
+                {anoSelecionado}
+              </span>
+              <span className="mt-1 text-[0.72rem] text-white/50 sm:text-[0.85rem]">
+                {somenteLeitura ? "Histórico" : anoSelecionado === anoVigente ? "Ano atual" : "Próximo ano"}
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label="Próximo ano"
+              onClick={() => onSelecionarAno(anoSelecionado + 1)}
+              disabled={navegacaoBloqueada || anoSelecionado >= anoVigente + 1}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-[#103a30]/65 text-[1.25rem] text-white/80 transition hover:bg-white/[0.06] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-30 sm:h-9 sm:w-9"
+              style={{
+                borderColor: "#7df2c299",
+                boxShadow: anoSelecionado >= anoVigente + 1 || navegacaoBloqueada ? "none" : "0 0 18px #7df2c255",
+              }}
+            >
+              ›
+            </button>
+          </div>
+        </section>
 
         {loadingMessage && (
           <div className="mb-3 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3 text-[0.85rem] text-[#b9b9b9]">
@@ -106,20 +168,23 @@ export function ObjetivosPageView({
         {!loadingMessage && !temObjetivos && (
           <div className="mt-4 rounded-[20px] border border-white/8 bg-white/[0.03] px-4 py-4 text-center shadow-[0_10px_30px_rgba(0,0,0,0.2)] sm:mt-6 sm:rounded-[22px] sm:px-5 sm:py-6">
             <h3 className="text-[0.95rem] font-semibold text-[#f5f5f5] sm:text-[1.05rem]">
-              Você ainda não criou objetivos
+              Nenhum objetivo cadastrado para {anoSelecionado}
             </h3>
 
             <p className="mt-2 text-[0.82rem] leading-5 text-[#b7b7b7] sm:text-[0.9rem] sm:leading-6">
-              Comece criando seu primeiro objetivo para acompanhar seu progresso
-              ao longo do ano.
+              {somenteLeitura
+                ? "Não há objetivos registrados neste ano."
+                : "Comece criando seu primeiro objetivo para acompanhar seu progresso ao longo do ano."}
             </p>
 
-            <Link
-              href="/objetivos/novo"
-              className="mx-auto mt-4 inline-flex items-center justify-center rounded-full bg-[var(--color-2)] px-4 py-2.5 text-[0.84rem] font-semibold text-black shadow-md transition active:scale-[0.98] sm:mt-5 sm:px-5 sm:py-3 sm:text-[0.92rem]"
-            >
-              Criar primeiro objetivo
-            </Link>
+            {!somenteLeitura && (
+              <Link
+                href={`/objetivos/novo?ano=${anoSelecionado}`}
+                className="mx-auto mt-4 inline-flex items-center justify-center rounded-full bg-[var(--color-2)] px-4 py-2.5 text-[0.84rem] font-semibold text-black shadow-md transition active:scale-[0.98] sm:mt-5 sm:px-5 sm:py-3 sm:text-[0.92rem]"
+              >
+                Criar primeiro objetivo
+              </Link>
+            )}
           </div>
         )}
 
@@ -136,6 +201,8 @@ export function ObjetivosPageView({
                   onDelete={onDelete}
                   defaultOpen={index === 0}
                   expandirTudo={expandirTudo}
+                  somenteLeitura={somenteLeitura}
+                  edicaoBloqueada={edicaoBloqueada}
                 />
               ))}
             </div>

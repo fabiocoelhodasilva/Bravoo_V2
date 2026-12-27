@@ -1,6 +1,11 @@
 import { encerrarSessao } from "@/lib/perfis/perfil-client";
 import { supabase } from "@/lib/supabase/client";
 import type { Objetivo, ObjetivoCategoria } from "@/types/objetivos";
+import {
+  anoEditavel,
+  obterAnoVigente,
+  obterDataInicioObjetivo,
+} from "./objetivos-ano";
 
 type CategoriaObjetivoOption = {
   id: string;
@@ -26,6 +31,7 @@ type ObjetivoCategoriaRow =
 type ObjetivoRow = {
   id: string;
   categoria_id: string | null;
+  ano_referencia: number;
   titulo: string;
   progresso_percentual: number | null;
   next_objetivos_categoria: ObjetivoCategoriaRow;
@@ -45,14 +51,6 @@ type CategoriaBasicaRow = {
   nome: string;
   descricao?: string | null;
 };
-
-function hojeISO() {
-  const d = new Date();
-  const ano = d.getFullYear();
-  const mes = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${ano}-${mes}-${dia}`;
-}
 
 function normalizarCategoria(
   categoria: ObjetivoCategoriaRow
@@ -74,6 +72,7 @@ function normalizarObjetivo(item: ObjetivoRow, userId: string): Objetivo {
   return {
     id: item.id,
     usuario_id: userId,
+    ano_referencia: item.ano_referencia,
     categoria_id: item.categoria_id,
     titulo: item.titulo,
     progresso_percentual: item.progresso_percentual ?? 0,
@@ -81,12 +80,17 @@ function normalizarObjetivo(item: ObjetivoRow, userId: string): Objetivo {
   };
 }
 
-export async function fetchObjetivosByUser(userId: string): Promise<Objetivo[]> {
-  const { data, error } = await supabase
+export async function fetchObjetivosByUser(
+  userId: string,
+  anoReferencia?: number
+): Promise<Objetivo[]> {
+  // O argumento opcional preserva outros consumidores legados do serviço.
+  let query = supabase
     .from("next_objetivos")
     .select(`
       id,
       categoria_id,
+      ano_referencia,
       titulo,
       progresso_percentual,
       next_objetivos_categoria:categoria_id (
@@ -96,6 +100,12 @@ export async function fetchObjetivosByUser(userId: string): Promise<Objetivo[]> 
       )
     `)
     .eq("usuario_id", userId);
+
+  if (anoReferencia !== undefined) {
+    query = query.eq("ano_referencia", anoReferencia);
+  }
+
+  const { data, error } = await query;
 
   if (error) throw error;
 
@@ -108,26 +118,38 @@ export async function updateObjetivoProgress(params: {
   userId: string;
   progresso: number;
 }) {
-  const { error } = await supabase
+  const anoVigente = obterAnoVigente();
+  const { data, error } = await supabase
     .from("next_objetivos")
     .update({ progresso_percentual: params.progresso })
     .eq("id", params.objetivoId)
-    .eq("usuario_id", params.userId);
+    .eq("usuario_id", params.userId)
+    .gte("ano_referencia", anoVigente)
+    .lte("ano_referencia", anoVigente + 1)
+    .select("id")
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data) throw new Error("Objetivo indisponível para edição.");
 }
 
 export async function deleteObjetivo(params: {
   objetivoId: string;
   userId: string;
 }) {
-  const { error } = await supabase
+  const anoVigente = obterAnoVigente();
+  const { data, error } = await supabase
     .from("next_objetivos")
     .delete()
     .eq("id", params.objetivoId)
-    .eq("usuario_id", params.userId);
+    .eq("usuario_id", params.userId)
+    .gte("ano_referencia", anoVigente)
+    .lte("ano_referencia", anoVigente + 1)
+    .select("id")
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data) throw new Error("Objetivo indisponível para edição.");
 }
 
 export async function signOutObjetivos() {
@@ -177,12 +199,25 @@ export async function createObjetivo(params: {
   categoriaId: string;
   titulo: string;
   dataPrevistaConclusao: string | null;
+  anoReferencia?: number;
 }) {
+  const agora = new Date();
+  const anoVigente = obterAnoVigente(agora);
+  const anoReferencia = params.anoReferencia ?? anoVigente;
+  if (!anoEditavel(anoReferencia, anoVigente)) {
+    throw new Error("Selecione o ano atual ou o próximo ano.");
+  }
+  const dataInicio = obterDataInicioObjetivo(anoReferencia, agora);
+  if (params.dataPrevistaConclusao && params.dataPrevistaConclusao < dataInicio) {
+    throw new Error("A data de conclusão não pode ser anterior ao início.");
+  }
+
   const payload = {
     usuario_id: params.userId,
     categoria_id: params.categoriaId,
     titulo: params.titulo,
-    data_inicio: hojeISO(),
+    ano_referencia: anoReferencia,
+    data_inicio: dataInicio,
     data_prevista_conclusao: params.dataPrevistaConclusao,
     status: "nao_iniciado",
     progresso_percentual: 0,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { anoEditavel, obterDataInicioObjetivo } from "@/lib/objetivos/objetivos-ano";
 
 type CategoriaOption = {
   id: string;
@@ -13,7 +14,10 @@ type CategoriaOption = {
 type Props = {
   categorias: CategoriaOption[];
   loadingCategorias: boolean;
+  anoInicial: number;
+  anoVigente: number;
   onSubmit: (values: {
+    anoReferencia: number;
     categoriaId: string;
     titulo: string;
     dataPrevistaConclusao: string;
@@ -29,9 +33,12 @@ type MensagemState = {
 export function NovoObjetivoForm({
   categorias,
   loadingCategorias,
+  anoInicial,
+  anoVigente,
   onSubmit,
   onCancel,
 }: Props) {
+  const [anoReferencia, setAnoReferencia] = useState(anoInicial);
   const [categoriaId, setCategoriaId] = useState("");
   const [titulo, setTitulo] = useState("");
   const [dataPrevistaConclusao, setDataPrevistaConclusao] = useState("");
@@ -45,6 +52,16 @@ export function NovoObjetivoForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
+    if (!anoEditavel(anoReferencia, anoVigente)) {
+      setMensagem({ tipo: "erro", texto: "Selecione o ano atual ou o próximo ano." });
+      return;
+    }
+
+    if (dataPrevistaConclusao && dataPrevistaConclusao < obterDataInicioObjetivo(anoReferencia)) {
+      setMensagem({ tipo: "erro", texto: "A data de conclusão não pode ser anterior ao início." });
+      return;
+    }
 
     if (!categoriaId) {
       setMensagem({ tipo: "erro", texto: "Selecione uma categoria." });
@@ -64,6 +81,7 @@ export function NovoObjetivoForm({
       setMensagem({ tipo: "sucesso", texto: "Salvando objetivo..." });
 
       await onSubmit({
+        anoReferencia,
         categoriaId,
         titulo: titulo.trim(),
         dataPrevistaConclusao,
@@ -91,6 +109,33 @@ export function NovoObjetivoForm({
         }}
       >
         <form onSubmit={handleSubmit}>
+          {/* O ano da página vem selecionado, mas pode ser alterado antes de salvar. */}
+          <fieldset className="mb-4" disabled={saving}>
+            <legend className="mb-2 text-[0.86rem] font-medium text-[#dddddd]">
+              Para qual ano?
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {[anoVigente, anoVigente + 1].map((ano) => (
+                <label
+                  key={ano}
+                  className={`flex min-h-[45px] items-center justify-center gap-2 rounded-[12px] border px-3 py-2.5 text-[0.95rem] font-semibold transition ${anoReferencia === ano
+                    ? "border-[var(--color-2)] bg-[rgba(233,137,29,0.12)] text-[var(--color-2)]"
+                    : "border-white/15 bg-black text-white/65"}`}
+                >
+                  <input
+                    type="radio"
+                    name="ano_referencia"
+                    value={ano}
+                    checked={anoReferencia === ano}
+                    onChange={() => setAnoReferencia(ano)}
+                    className="h-4 w-4 accent-[var(--color-2)]"
+                    required
+                  />
+                  {ano}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="flex flex-col mb-4 gap-2">
             <label
               htmlFor="categoria_id"
@@ -175,6 +220,7 @@ export function NovoObjetivoForm({
             <input
               id="data_prevista_conclusao"
               type="date"
+              min={obterDataInicioObjetivo(anoReferencia)}
               value={dataPrevistaConclusao}
               onChange={(e) => setDataPrevistaConclusao(e.target.value)}
               className="w-full rounded-[12px] bg-black px-3 py-[10px] text-[0.9rem] text-white focus:outline-none"
@@ -204,7 +250,7 @@ export function NovoObjetivoForm({
                 background: "var(--color-4)",
               }}
             >
-              {saving ? "Salvando..." : "Salvar objetivo"}
+              {saving ? "Salvando..." : `Salvar objetivo para ${anoReferencia}`}
             </button>
           </div>
         </form>
