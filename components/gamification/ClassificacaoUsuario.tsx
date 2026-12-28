@@ -62,29 +62,29 @@ export default function ClassificacaoUsuario({
   ).length;
 
   return (
-    <div className="mx-auto flex w-full min-w-0 flex-wrap items-center justify-center gap-1.5 text-xs font-semibold text-white/90 sm:gap-2 sm:text-sm">
-      <span className="whitespace-nowrap">Classificação:</span>
+    <div className="mx-auto flex w-full min-w-0 flex-wrap items-center justify-center gap-1.5 text-xs font-semibold text-white/90 sm:gap-2 sm:text-sm xl:text-xl">
+      <span className="whitespace-nowrap">Graduação:</span>
 
       {/* Selo único: categoria e quantidade de estrelas. */}
       <button
         type="button"
         onClick={onAbrir}
         aria-haspopup="dialog"
-        aria-label={`Classificação: ${classificacao.categoria_nome}, ${estrelasConquistadas} de ${categorias.length} estrelas conquistadas. Ver classificações.`}
-        className="inline-flex min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#4d3f25] bg-gradient-to-br from-[#201c15] to-[#141313] px-2.5 py-1.5 text-xs font-semibold text-white/90 transition hover:border-[#a68a4d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-2)] sm:px-3 sm:text-sm"
+        aria-label={`Graduação: ${classificacao.categoria_nome}, ${estrelasConquistadas} de ${categorias.length} estrelas conquistadas. Ver graduações.`}
+        className="inline-flex min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#4d3f25] bg-gradient-to-br from-[#201c15] to-[#141313] px-2.5 py-1.5 text-xs font-semibold text-white/90 transition hover:border-[#a68a4d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-2)] sm:px-3 sm:text-sm xl:text-xl"
       >
         <span>{classificacao.categoria_nome}</span>
 
         <span
           aria-hidden="true"
-          className="h-3.5 w-px shrink-0 bg-[#50442f]"
+          className="h-3.5 w-px shrink-0 bg-[#50442f] xl:h-5"
         />
 
         <span className="inline-flex items-center gap-1.5 tabular-nums">
           <span>{estrelasConquistadas}</span>
           <EstrelaClassificacao
             conquistada
-            className="text-[1.05rem]"
+            className="text-[1.05rem] xl:text-[1.4rem]"
           />
         </span>
       </button>

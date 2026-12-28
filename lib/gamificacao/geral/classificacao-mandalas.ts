@@ -92,3 +92,64 @@ export async function buscarClassificacaoMandalas(
 
   return { classificacao, categorias };
 }
+
+/* =========================================================
+   Distribuição coletiva da temporada.
+   Consultada apenas quando a janela de classificações é aberta.
+   O Supabase retorna somente categorias e totais agregados.
+========================================================= */
+
+export type DistribuicaoClassificacaoMandalas = ReadonlyMap<string, number>;
+
+export async function buscarDistribuicaoClassificacaoMandalas(
+  anoReferencia: number
+): Promise<DistribuicaoClassificacaoMandalas> {
+  if (!Number.isInteger(anoReferencia) || anoReferencia < 2026 || anoReferencia > 9998) {
+    throw new Error("Ano da temporada inválido.");
+  }
+
+  const { data, error } = await supabase.rpc(
+    "fn_next_distribuicao_classificacao_mandalas",
+    { p_ano_referencia: anoReferencia }
+  );
+
+  if (error) throw error;
+
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error("Distribuição da temporada não encontrada.");
+  }
+
+  // O PostgreSQL utiliza bigint para COUNT. Aceita também o retorno
+  // como texto numérico, sem confundir ausência de dados com zero.
+  const distribuicao = new Map<string, number>();
+
+  for (const registro of data) {
+    if (!registro || typeof registro !== "object") {
+      throw new Error("Registro de distribuição inválido.");
+    }
+
+    const { categoria_id, quantidade_usuarios } = registro;
+
+    const quantidade =
+      typeof quantidade_usuarios === "number"
+        ? quantidade_usuarios
+        : typeof quantidade_usuarios === "string" &&
+            /^\d+$/.test(quantidade_usuarios)
+          ? Number(quantidade_usuarios)
+          : NaN;
+
+    if (
+      typeof categoria_id !== "string" ||
+      !categoria_id ||
+      distribuicao.has(categoria_id) ||
+      !Number.isSafeInteger(quantidade) ||
+      quantidade < 0
+    ) {
+      throw new Error("Distribuição de usuários inconsistente.");
+    }
+
+    distribuicao.set(categoria_id, quantidade);
+  }
+
+  return distribuicao;
+}

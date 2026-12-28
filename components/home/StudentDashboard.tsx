@@ -916,7 +916,7 @@ export default function StudentDashboard() {
         <div className="mx-auto flex w-full max-w-[1332px] flex-col gap-4 px-6 pb-8 pt-3 2xl:px-8">
           {/* Saudação centralizada no desktop */}
           <div className="flex w-full flex-col items-center gap-1.5">
-            <h1 className="text-center text-[1.85rem] font-extrabold leading-tight">
+            <h1 className="text-center text-[2.5rem] font-extrabold leading-tight">
               <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
                 Olá
               </span>
