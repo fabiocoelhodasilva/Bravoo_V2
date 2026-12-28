@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { DadosClassificacaoMandalas } from "@/lib/gamificacao/classificacao-mandalas";
+import type { DadosClassificacaoMandalas } from "@/lib/gamificacao/geral/classificacao-mandalas";
 import { EstrelaClassificacao } from "./ClassificacaoUsuario";
 
 const IMAGEM_MANDALA = "/imagens/joias/mandala_5.png";
