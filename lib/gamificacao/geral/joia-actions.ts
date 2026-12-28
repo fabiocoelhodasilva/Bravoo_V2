@@ -1,7 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { concederMandalaDiaria } from "@/lib/gamificacao/geral/mandala-actions";
-
 /* =========================================================
    Tipos
 ========================================================= */
@@ -33,42 +31,36 @@ export async function concederJoiaMateria({
   usuarioId,
   materiaId,
 }: ConcederJoiaMateriaParams): Promise<ResultadoConcessaoJoia> {
-  const { data: joiaConquistada, error: erroJoia } = await supabase.rpc(
-    "fn_conceder_joia_materia",
+  // A joia e a mandala são processadas na mesma transação pelo Supabase.
+  // Os dois retornos independentes preservam as animações existentes.
+  const { data, error } = await supabase.rpc(
+    "fn_conceder_joia_e_mandala",
     {
       p_usuario_id: usuarioId,
       p_materia_id: materiaId,
     }
   );
 
-  if (erroJoia) {
-    throw new Error(`Erro ao conceder joia: ${erroJoia.message}`);
+  if (error) {
+    throw new Error(
+      `Erro ao conceder joia e verificar a mandala: ${error.message}`
+    );
   }
 
-  const foiConquistadaAgora = joiaConquistada === true;
+  // A RPC RETURNS TABLE retorna um array com uma linha.
+  const resultado = Array.isArray(data) ? data[0] : data;
 
-  if (!foiConquistadaAgora) {
-    return {
-      joiaConquistada: false,
-      mandalaConquistada: false,
-    };
-  }
-
-  // A joia ja foi gravada. Uma falha na Mandala nao pode apagar
-  // essa confirmacao e impedir o modal da joia no cliente.
-  let mandalaConquistada = false;
-  try {
-    mandalaConquistada = await concederMandalaDiaria({
-      supabase,
-      usuarioId,
-    });
-  } catch (error) {
-    console.error("Erro ao verificar Mandala apos conceder joia:", error);
+  if (
+    !resultado ||
+    typeof resultado.joia_conquistada !== "boolean" ||
+    typeof resultado.mandala_conquistada !== "boolean"
+  ) {
+    throw new Error("Resposta inválida ao conceder joia e mandala.");
   }
 
   return {
-    joiaConquistada: true,
-    mandalaConquistada,
+    joiaConquistada: resultado.joia_conquistada,
+    mandalaConquistada: resultado.mandala_conquistada,
   };
 }
 
@@ -82,8 +74,10 @@ export async function removerJoiaMateriaDaData({
   materiaId,
   dataReferencia,
 }: RemoverJoiaMateriaParams): Promise<boolean> {
+  // A retirada da joia e a reavaliação da mandala acontecem
+  // na mesma transação, exclusivamente na data de referência.
   const { data, error } = await supabase.rpc(
-    "fn_remover_joia_materia_data",
+    "fn_remover_joia_e_mandala_data",
     {
       p_usuario_id: usuarioId,
       p_materia_id: materiaId,
@@ -92,8 +86,22 @@ export async function removerJoiaMateriaDaData({
   );
 
   if (error) {
-    throw new Error(`Erro ao remover joia: ${error.message}`);
+    throw new Error(
+      `Erro ao remover joia e verificar a mandala: ${error.message}`
+    );
   }
 
-  return data === true;
+  const resultado = Array.isArray(data) ? data[0] : data;
+
+  if (
+    !resultado ||
+    typeof resultado.joia_removida !== "boolean" ||
+    typeof resultado.mandala_removida !== "boolean"
+  ) {
+    throw new Error("Resposta inválida ao remover joia e mandala.");
+  }
+
+  // Mantém a assinatura existente: booleano da retirada da joia.
+  // A remoção da mandala já foi processada no banco.
+  return resultado.joia_removida;
 }

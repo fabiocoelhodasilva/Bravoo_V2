@@ -19,6 +19,9 @@ import MandalaVooCalendario from "../gamification/MandalaVooCalendario";
 import Header from "../ui/Header";
 import HomeFeatureCard from "../ui/HomeFeatureCard";
 import StudentDashboard_Resumo from "../gamification/StudentDashboard_Resumo";
+import ClassificacaoUsuario from "../gamification/ClassificacaoUsuario";
+import ClassificacoesModal from "../gamification/ClassificacoesModal";
+import { useClassificacaoMandalas } from "@/lib/gamificacao/geral/use-classificacao-mandalas";
 import { supabase } from "@/lib/supabase/client";
 import { obterPerfilAtivo, buscarPerfilAtivo } from "@/lib/perfis/perfil-client";
 
@@ -175,6 +178,23 @@ function usuarioTemAteDezDias(
 export default function StudentDashboard() {
   const router = useRouter();
   const { contaId, perfilAtivoId } = useAuth();
+
+  // Classificação anual compartilhada entre os layouts mobile e desktop.
+  const dadosClassificacao = useClassificacaoMandalas(perfilAtivoId);
+  const [perfilClassificacoesAberto, setPerfilClassificacoesAberto] =
+    useState<string | null>(null);
+
+  function abrirClassificacoes() {
+    if (perfilAtivoId && dadosClassificacao) {
+      setPerfilClassificacoesAberto(perfilAtivoId);
+    }
+  }
+
+  // Fecha a janela ao trocar de perfil.
+  useEffect(() => {
+    setPerfilClassificacoesAberto(null);
+  }, [perfilAtivoId]);
+
   const [dashboardPronto, setDashboardPronto] = useState(false);
   const componenteAtivoRef = useRef(true);
   const carregandoDashboardRef = useRef(false);
@@ -585,7 +605,7 @@ export default function StudentDashboard() {
   ) {
     return (
       <section
-        className={`w-full rounded-[22px] px-2 py-3 sm:px-3 ${
+        className={`w-full rounded-[22px] px-2 py-[3px] sm:px-3 sm:py-3 ${
           desktop
             ? "xl:rounded-[20px] xl:px-3 xl:py-2"
             : ""
@@ -799,6 +819,16 @@ export default function StudentDashboard() {
 
       <MandalaVooCalendario />
 
+      {/* Janela única, compartilhada pelos dois layouts. */}
+      {dadosClassificacao &&
+        perfilAtivoId &&
+        perfilClassificacoesAberto === perfilAtivoId && (
+          <ClassificacoesModal
+            dados={dadosClassificacao}
+            onClose={() => setPerfilClassificacoesAberto(null)}
+          />
+        )}
+
       {mostrarPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5 backdrop-blur-sm">
           <div className="relative w-full max-w-md rounded-3xl border border-white/10 bg-[#111] px-6 py-8 text-center shadow-2xl">
@@ -831,38 +861,44 @@ export default function StudentDashboard() {
           Mantém a organização que já ficou boa.
       ===================================================== */}
 
-      <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col items-center px-4 pb-8 pt-2 xl:hidden">
-        <h1 className="mb-6 mt-2 text-center text-3xl font-extrabold leading-tight sm:text-4xl">
-          <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
-            Olá
-          </span>
+      <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col items-center px-4 pb-8 pt-1 sm:pt-2 xl:hidden">
+        <div className="mb-4 mt-1 flex w-full flex-col items-center gap-1.5 sm:mb-6 sm:mt-2">
+          <h1 className="text-center text-3xl font-extrabold leading-tight sm:text-4xl">
+            <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
+              Olá
+            </span>
 
-          {nomeUsuario && (
-            <>
-              {" "}
-              <span className="bg-gradient-to-r from-[var(--color-5)] via-[#4fc3ff] to-[var(--color-4)] bg-clip-text text-transparent">
-                {nomeUsuario}
-              </span>
-            </>
-          )}
+            {nomeUsuario && (
+              <>
+                {" "}
+                <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
+                  {nomeUsuario}
+                </span>
+              </>
+            )}
 
-          <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
-            !
-          </span>
-        </h1>
+            <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
+              !
+            </span>
+          </h1>
+          <ClassificacaoUsuario
+            dados={dadosClassificacao}
+            onAbrir={abrirClassificacoes}
+          />
+        </div>
 
-        <div className="mb-6 w-full">
+        <div className="mb-4 w-full sm:mb-6">
           {renderCalendarioSemanal(false)}
         </div>
 
-        <div className="mb-6 w-full">
+        <div className="mb-4 w-full sm:mb-6">
           <StudentDashboard_Resumo />
         </div>
 
         {renderBotoesMaterias()}
 
         {carregarResumo && (
-          <div className="mt-6 flex w-full justify-center sm:mt-8">
+          <div className="mt-0 flex w-full justify-center sm:mt-8">
             <JornadaResumo
               joiasConquistadas={joiasConquistadasHoje}
             />
@@ -879,24 +915,30 @@ export default function StudentDashboard() {
       <main className="hidden min-h-[calc(100dvh-64px)] w-full xl:block">
         <div className="mx-auto flex w-full max-w-[1332px] flex-col gap-4 px-6 pb-8 pt-3 2xl:px-8">
           {/* Saudação centralizada no desktop */}
-          <h1 className="text-center text-[1.85rem] font-extrabold leading-tight">
-            <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
-              Olá
-            </span>
+          <div className="flex w-full flex-col items-center gap-1.5">
+            <h1 className="text-center text-[1.85rem] font-extrabold leading-tight">
+              <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
+                Olá
+              </span>
 
-            {nomeUsuario && (
-              <>
-                {" "}
-                <span className="bg-gradient-to-r from-[var(--color-5)] via-[#4fc3ff] to-[var(--color-4)] bg-clip-text text-transparent">
-                  {nomeUsuario}
-                </span>
-              </>
-            )}
+              {nomeUsuario && (
+                <>
+                  {" "}
+                  <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
+                    {nomeUsuario}
+                  </span>
+                </>
+              )}
 
-            <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
-              !
-            </span>
-          </h1>
+              <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
+                !
+              </span>
+            </h1>
+            <ClassificacaoUsuario
+              dados={dadosClassificacao}
+              onAbrir={abrirClassificacoes}
+            />
+          </div>
 
           {/* Calendário em faixa horizontal ampla */}
           <div className="w-full">
