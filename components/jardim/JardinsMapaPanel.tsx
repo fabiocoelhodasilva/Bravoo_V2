@@ -17,6 +17,19 @@ import {
   getProgressoCaminhada,
 } from "@/lib/gamificacao/jardim/jardins-config";
 
+// Apenas os jardins que podem estar concluídos na jornada atual.
+export type JardimVisitavel = "deserto" | "flores";
+
+// A visita acompanha a mesma regra de avanço já usada pelo mapa.
+export function podeVisitarJardim(
+  jardim: JardimVisitavel,
+  jardimAtual: ReturnType<typeof getEstadoJornadaJardim>["jardimAtual"],
+) {
+  return jardim === "deserto"
+    ? jardimAtual === "flores" || jardimAtual === "japones"
+    : jardimAtual === "japones";
+}
+
 type Props = {
   pontuacao: number | null;
   usuarioId: string | null;
@@ -25,12 +38,13 @@ type Props = {
   onTentarNovamente: () => void;
   onClose: () => void;
   onEntrarJardim: () => void;
+  onVisitarJardim: (jardim: JardimVisitavel) => void;
 };
 type Ponto = { x: number; y: number; width?: number; height?: number };
 const posicao = (p: Ponto): CSSProperties => ({ left: `${p.x}%`, top: `${p.y}%`,
   ...(p.width !== undefined ? { width: `${p.width}%`, height: `${p.height}%` } : {}) });
 
-export default function JardinsMapaPanel({ pontuacao, usuarioId, carregando, erro, onTentarNovamente, onClose, onEntrarJardim }: Props) {
+export default function JardinsMapaPanel({ pontuacao, usuarioId, carregando, erro, onTentarNovamente, onClose, onEntrarJardim, onVisitarJardim }: Props) {
   const [comemorando, setComemorando] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const pronto = !carregando && !erro && pontuacao !== null;
@@ -117,6 +131,7 @@ export default function JardinsMapaPanel({ pontuacao, usuarioId, carregando, err
                 totalPassos={estadoJornada.totalPassos}
                 comemorando={floresAtivo && comemorando}
                 onEntrarJardim={onEntrarJardim}
+                onVisitarJardim={onVisitarJardim}
               />
             ))}
 
@@ -248,6 +263,7 @@ function MapaOverlay({
   totalPassos,
   comemorando,
   onEntrarJardim,
+  onVisitarJardim,
 }: {
   versao: "mobile" | "desktop";
   passos: number;
@@ -257,6 +273,7 @@ function MapaOverlay({
   totalPassos: number;
   comemorando: boolean;
   onEntrarJardim: () => void;
+  onVisitarJardim: (jardim: JardimVisitavel) => void;
 }) {
   const configBase = MAPA_JARDINS[versao];
 
@@ -323,6 +340,8 @@ function MapaOverlay({
 
   const floresAtivo = jardimAtual === "flores";
   const japonesAtivo = jardimAtual === "japones";
+  const desertoVisitavel = podeVisitarJardim("deserto", jardimAtual);
+  const floresVisitavel = podeVisitarJardim("flores", jardimAtual);
   const flores = config.flores;
   const japones = config.japones;
 
@@ -334,13 +353,16 @@ function MapaOverlay({
    * 12 pontos -> halo vai para o Jardim das Flores.
    * 20 pontos -> começa o Jardim Japonês em 1/11.
    */
+  const desertoVisual: Ponto =
+    versao === "desktop"
+      ? { x: 47.9, y: 87, width: 34, height: 31.6 }
+      : { x: 50.18, y: 75.33, width: 83, height: 29 };
+
   const jardimAtualVisual: Ponto = japonesAtivo
     ? japones
     : floresAtivo
       ? flores
-      : versao === "desktop"
-        ? { x: 47.9, y: 87, width: 34, height: 31.6 }
-        : { x: 50.18, y: 75.33, width: 83, height: 29 };
+      : desertoVisual;
 
   /*
    * Os cartões laterais mostram o progresso local de cada jardim.
@@ -404,6 +426,14 @@ function MapaOverlay({
                   style={{ width: `${percentualFlores}%` }}
                 />
               </div>
+              {floresVisitavel && (
+                <button
+                  type="button"
+                  className="visitar-jardim"
+                  aria-label="Visitar o Jardim das Flores"
+                  onClick={() => onVisitarJardim("flores")}
+                />
+              )}
             </div>
           </div>
           <div
@@ -441,6 +471,14 @@ function MapaOverlay({
             <div className="barra-progresso" aria-label={`${progressoFloresCard} de ${REQUISITO_JARDIM_DAS_FLORES} passos`}>
               <div className="barra-progresso-preenchimento" style={{ width: `${percentualFlores}%` }} />
             </div>
+            {floresVisitavel && (
+              <button
+                type="button"
+                className="visitar-jardim"
+                aria-label="Visitar o Jardim das Flores"
+                onClick={() => onVisitarJardim("flores")}
+              />
+            )}
           </div>
           <div
             className={`proximo-jardim-label ${japonesAtivo ? "desbloqueado" : ""}`}
@@ -461,6 +499,29 @@ function MapaOverlay({
           className="area flores-livre flash"
           style={posicao(flores)}
           aria-hidden="true"
+        />
+      )}
+
+      {/* Áreas transparentes sobre os jardins já concluídos.
+          Os cartões também funcionam como botões para teclado e toque. */}
+      {desertoVisitavel && (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="jardim-anterior-area"
+          style={posicao(desertoVisual)}
+          aria-label="Visitar o Jardim do Deserto"
+          onClick={() => onVisitarJardim("deserto")}
+        />
+      )}
+      {floresVisitavel && (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="jardim-anterior-area"
+          style={posicao(flores)}
+          aria-label="Visitar o Jardim das Flores"
+          onClick={() => onVisitarJardim("flores")}
         />
       )}
 
@@ -503,6 +564,14 @@ function MapaOverlay({
               }}
             />
           </div>
+          {desertoVisitavel && (
+            <button
+              type="button"
+              className="visitar-jardim"
+              aria-label="Visitar o Jardim do Deserto"
+              onClick={() => onVisitarJardim("deserto")}
+            />
+          )}
         </div>
       </div>
     <style jsx>{`
@@ -650,6 +719,38 @@ function MapaOverlay({
         overflow:hidden;
         border-radius:999px;
         background:#fff2c51c;
+      }
+
+      /* Jardins anteriores: alvos de clique transparentes, sem texto
+         novo, sem modificar o tamanho dos cartões ou o cenário. */
+      .visitar-jardim,
+      .jardim-anterior-area {
+        position:absolute;
+        border:0;
+        background:transparent;
+        padding:0;
+        cursor:pointer;
+        pointer-events:auto;
+      }
+
+      .visitar-jardim {
+        inset:0;
+        z-index:7;
+        width:100%;
+        height:100%;
+        border-radius:inherit;
+      }
+
+      .jardim-anterior-area {
+        z-index:1;
+        transform:translate(-50%,-50%);
+        border-radius:50%;
+      }
+
+      .visitar-jardim:focus-visible,
+      .jardim-anterior-area:focus-visible {
+        outline:2px solid #fff0c6;
+        outline-offset:2px;
       }
 
       .barra-progresso-preenchimento {
