@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useRef, useState, type PointerEvent, type KeyboardEvent } from "react";
 import type { Objetivo } from "@/types/objetivos";
 import { clampProgress } from "@/lib/objetivos/objetivos-utils";
 import DeleteButton from "@/components/ui/DeleteButton";
@@ -16,9 +16,30 @@ type Props = {
   onDelete: (objetivoId: string) => Promise<void>;
 };
 
+const MARCAS_PROGRESSO = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+/* =========================================================
+   A primeira posição zera o progresso. Cada uma das dez
+   posições seguintes representa 10%, até 100% no canto direito.
+========================================================= */
+export function calcularProgressoPorPosicao(
+  clientX: number,
+  esquerda: number,
+  largura: number,
+) {
+  if (!Number.isFinite(clientX) || !Number.isFinite(esquerda) || !Number.isFinite(largura) || largura <= 0) return 0;
+  const proporcao = (clientX - esquerda) / largura;
+  return Math.min(10, Math.max(0, Math.floor(proporcao * 11))) * 10;
+}
+
+/* Um progresso antigo de 72%, por exemplo, mostra sete círculos
+   completos e 20% do oitavo, sem alterar o valor no banco. */
+export function preenchimentoDaBolinha(valor: number, marca: number) {
+  return Math.min(100, Math.max(0, (valor - (marca - 10)) * 10));
+}
+
 function ObjetivoItemCardComponent({
   objetivo,
-  corCategoria,
   isSaving,
   isDeleting,
   somenteLeitura = false,
@@ -26,176 +47,188 @@ function ObjetivoItemCardComponent({
   onSaveProgress,
   onDelete,
 }: Props) {
-  const initialValue = clampProgress(objetivo.progresso_percentual);
-  const [valor, setValor] = useState(initialValue);
-  const valorRef = useRef(initialValue);
+  const progressoSalvo = clampProgress(objetivo.progresso_percentual);
+  const [rascunho, setRascunho] = useState<number | null>(null);
+  const ponteiroRef = useRef<number | null>(null);
+  const tecladoRef = useRef<number | null>(null);
   const salvandoRef = useRef(false);
 
-  useEffect(() => {
-    const next = clampProgress(objetivo.progresso_percentual);
-    setValor(next);
-    valorRef.current = next;
-  }, [objetivo.progresso_percentual]);
+  const bloqueado = somenteLeitura || edicaoBloqueada || isSaving || isDeleting;
+  const valor = rascunho ?? progressoSalvo;
+  const titulo = objetivo.titulo || "Sem título";
 
-  function handleChange(nextValue: number) {
-    if (somenteLeitura || edicaoBloqueada || isDeleting || isSaving) return;
-    const safeValue = clampProgress(nextValue);
-    setValor(safeValue);
-    valorRef.current = safeValue;
+  function valorDoPonteiro(event: PointerEvent<HTMLDivElement>) {
+    const retangulo = event.currentTarget.getBoundingClientRect();
+    return calcularProgressoPorPosicao(event.clientX, retangulo.left, retangulo.width);
   }
 
-  async function handleCommit() {
-    if (salvandoRef.current || isDeleting || isSaving || somenteLeitura || edicaoBloqueada) return;
+  async function salvar(novoValor: number) {
+    setRascunho(null);
+    if (bloqueado || salvandoRef.current || novoValor === progressoSalvo) return;
 
     salvandoRef.current = true;
-
     try {
-      await onSaveProgress(objetivo.id, valorRef.current);
+      // O componente pai já realiza atualização otimista e restaura
+      // o valor em caso de falha. Só gravamos ao concluir o gesto.
+      await onSaveProgress(objetivo.id, novoValor);
+    } catch {
+      // Se outro chamador rejeitar a gravação, exibe o valor da prop.
+      setRascunho(null);
     } finally {
       salvandoRef.current = false;
     }
   }
 
-  const label = valor >= 100 ? "100% ✓" : `${valor}%`;
+  function iniciarGesto(event: PointerEvent<HTMLDivElement>) {
+    if (bloqueado || salvandoRef.current || ponteiroRef.current !== null || event.button !== 0 || !event.isPrimary) return;
+    tecladoRef.current = null;
+    ponteiroRef.current = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setRascunho(valorDoPonteiro(event));
+  }
+
+  function moverGesto(event: PointerEvent<HTMLDivElement>) {
+    if (ponteiroRef.current !== event.pointerId || bloqueado) return;
+    setRascunho(valorDoPonteiro(event));
+  }
+
+  function finalizarGesto(event: PointerEvent<HTMLDivElement>) {
+    if (ponteiroRef.current !== event.pointerId) return;
+    ponteiroRef.current = null;
+    const novoValor = valorDoPonteiro(event);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    void salvar(novoValor);
+  }
+
+  function cancelarGesto(event: PointerEvent<HTMLDivElement>) {
+    if (ponteiroRef.current !== event.pointerId) return;
+    ponteiroRef.current = null;
+    setRascunho(null);
+  }
+
+  // Teclado e leitores de tela: setas em passos de 10%, Home e End.
+  function alterarComTeclado(event: KeyboardEvent<HTMLDivElement>) {
+    if (bloqueado || salvandoRef.current || ponteiroRef.current !== null) return;
+    const anterior = tecladoRef.current ?? progressoSalvo;
+    let proximo: number;
+
+    switch (event.key) {
+      case "ArrowRight":
+      case "ArrowUp":
+        proximo = (Math.floor(anterior / 10) + 1) * 10;
+        break;
+      case "ArrowLeft":
+      case "ArrowDown":
+        proximo = (Math.ceil(anterior / 10) - 1) * 10;
+        break;
+      case "Home":
+        proximo = 0;
+        break;
+      case "End":
+        proximo = 100;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    proximo = Math.min(100, Math.max(0, proximo));
+    tecladoRef.current = proximo;
+    setRascunho(proximo);
+  }
+
+  function confirmarTeclado() {
+    if (tecladoRef.current === null) return;
+    const proximo = tecladoRef.current;
+    tecladoRef.current = null;
+    void salvar(proximo);
+  }
 
   return (
-    <article className="w-full border-b border-white/8 py-1.5">
-      <style jsx>{`
-        .objetivo-range {
-          --range-color: ${corCategoria};
-          --range-value: ${valor}%;
-          appearance: none;
-          -webkit-appearance: none;
-          height: 24px;
-          background: transparent;
-          outline: none;
-          touch-action: pan-y;
-        }
-
-        .objetivo-range::-webkit-slider-runnable-track {
-          height: 8px;
-          border-radius: 999px;
-          background: linear-gradient(
-            to right,
-            var(--range-color) 0%,
-            var(--range-color) var(--range-value),
-            rgba(255, 255, 255, 0.16) var(--range-value),
-            rgba(255, 255, 255, 0.16) 100%
-          );
-        }
-
-        .objetivo-range::-webkit-slider-thumb {
-          appearance: none;
-          -webkit-appearance: none;
-          width: 20px;
-          height: 20px;
-          margin-top: -6px;
-          border-radius: 999px;
-          border: 3px solid #111;
-          background: var(--range-color);
-          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18),
-            0 0 12px color-mix(in srgb, var(--range-color) 65%, transparent);
-        }
-
-        .objetivo-range::-moz-range-track {
-          height: 8px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.16);
-        }
-
-        .objetivo-range::-moz-range-progress {
-          height: 8px;
-          border-radius: 999px;
-          background: var(--range-color);
-        }
-
-        .objetivo-range::-moz-range-thumb {
-          width: 20px;
-          height: 20px;
-          border-radius: 999px;
-          border: 3px solid #111;
-          background: var(--range-color);
-          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
-        }
-
-        .objetivo-range:disabled {
-          opacity: 0.72;
-          cursor: not-allowed;
-        }
-      `}</style>
-
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex-1 truncate text-[0.74rem] font-medium leading-none text-white">
-          {objetivo.titulo || "Sem título"}
+    <article className="grid w-full items-center gap-0 py-0.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-4 md:py-2">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="min-w-0 flex-1 break-words text-[0.82rem] leading-tight font-medium text-white sm:text-sm md:text-[1.05rem]">
+          {titulo}
         </div>
-
+        <span
+          className="shrink-0 text-[0.73rem] font-bold leading-none tabular-nums text-[var(--color-4,#5dc6a1)] sm:text-sm md:text-[1.05rem]"
+          aria-label={`${valor}% concluído`}
+        >
+          {valor}%{valor === 100 ? " ✓" : ""}
+        </span>
         {!somenteLeitura && (
           <DeleteButton
             onClick={() => onDelete(objetivo.id)}
             disabled={isDeleting || isSaving || edicaoBloqueada}
-            ariaLabel={`Excluir objetivo ${objetivo.titulo || ""}`.trim()}
+            ariaLabel={`Excluir objetivo ${titulo}`}
             title="Excluir objetivo"
-            className="mt-0 h-6 w-6 border-0 bg-transparent p-0 text-white/45 hover:bg-transparent hover:text-[#ff8f8f]"
+            className="mt-0 h-6 w-6 shrink-0 border-0 bg-transparent p-0 text-white/40 hover:bg-transparent hover:text-[#ff8f8f]"
           />
         )}
       </div>
 
-      <div className="mt-0.5 flex items-center gap-2">
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={valor}
-          onChange={(e) => handleChange(Number(e.target.value))}
-          onPointerUp={() => void handleCommit()}
-          onKeyUp={(e) => {
-            if (
-              e.key === "ArrowLeft" ||
-              e.key === "ArrowRight" ||
-              e.key === "Home" ||
-              e.key === "End"
-            ) {
-              void handleCommit();
-            }
-          }}
-          disabled={isDeleting || isSaving || somenteLeitura || edicaoBloqueada}
-          className="objetivo-range min-w-0 flex-1 cursor-pointer disabled:cursor-default"
-          aria-label={`Progresso do objetivo ${objetivo.titulo || "sem título"}`}
-        />
-
-        <div
-          className="shrink-0 text-[0.62rem] font-semibold leading-none"
-          style={{ color: corCategoria }}
-        >
-          {label}
-        </div>
-
-        <div className="min-w-[44px] shrink-0 text-[0.6rem] leading-none text-white/35">
-          {isSaving ? "Salvando" : ""}
-        </div>
+      <div
+        role="slider"
+        aria-label={`Progresso do objetivo ${titulo}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={valor}
+        aria-valuetext={`${valor}% concluído`}
+        aria-disabled={bloqueado}
+        aria-orientation="horizontal"
+        tabIndex={bloqueado ? -1 : 0}
+        onPointerDown={iniciarGesto}
+        onPointerMove={moverGesto}
+        onPointerUp={finalizarGesto}
+        onPointerCancel={cancelarGesto}
+        onLostPointerCapture={cancelarGesto}
+        onKeyDown={alterarComTeclado}
+        onKeyUp={confirmarTeclado}
+        onBlur={confirmarTeclado}
+        className={`grid h-7 w-full touch-pan-y select-none grid-cols-[repeat(11,minmax(0,1fr))] items-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-4,#5dc6a1)] ${bloqueado ? "cursor-default" : "cursor-pointer"}`}
+        style={{ touchAction: "pan-y" }}
+      >
+        {/* Zero é uma posição válida, sem ser confundido com uma bolinha de 10%. */}
+        <span aria-hidden="true" className="text-center text-[0.64rem] font-semibold text-white/45 sm:text-xs md:text-[0.9rem]">
+          0
+        </span>
+        {MARCAS_PROGRESSO.map((marca) => {
+          const preenchimento = preenchimentoDaBolinha(valor, marca);
+          return (
+            <span key={marca} aria-hidden="true" className="grid h-full place-items-center">
+              <span
+                className="block aspect-square w-[min(57.6%,17.6px)] md:w-[min(72%,22px)] rounded-full border transition-colors duration-75"
+                style={{
+                  borderColor: preenchimento > 0 ? "var(--color-4,#5dc6a1)" : "rgba(255,255,255,0.21)",
+                  background: preenchimento > 0
+                    ? `linear-gradient(to right, var(--color-4,#5dc6a1) ${preenchimento}%, #272727 ${preenchimento}%)`
+                    : "#272727",
+                }}
+              />
+            </span>
+          );
+        })}
       </div>
+      {isSaving && <span className="sr-only" role="status">Salvando progresso</span>}
     </article>
   );
 }
 
 export const ObjetivoItemCard = memo(
   ObjetivoItemCardComponent,
-  (prevProps, nextProps) => {
-    return (
-      prevProps.objetivo.id === nextProps.objetivo.id &&
-      prevProps.objetivo.titulo === nextProps.objetivo.titulo &&
-      prevProps.objetivo.progresso_percentual ===
-        nextProps.objetivo.progresso_percentual &&
-      prevProps.corCategoria === nextProps.corCategoria &&
-      prevProps.isSaving === nextProps.isSaving &&
-      prevProps.isDeleting === nextProps.isDeleting &&
-      prevProps.somenteLeitura === nextProps.somenteLeitura &&
-      prevProps.edicaoBloqueada === nextProps.edicaoBloqueada &&
-      prevProps.onSaveProgress === nextProps.onSaveProgress &&
-      prevProps.onDelete === nextProps.onDelete
-    );
-  }
+  (prev, next) =>
+    prev.objetivo.id === next.objetivo.id &&
+    prev.objetivo.titulo === next.objetivo.titulo &&
+    prev.objetivo.progresso_percentual === next.objetivo.progresso_percentual &&
+    prev.corCategoria === next.corCategoria &&
+    prev.isSaving === next.isSaving &&
+    prev.isDeleting === next.isDeleting &&
+    prev.somenteLeitura === next.somenteLeitura &&
+    prev.edicaoBloqueada === next.edicaoBloqueada &&
+    prev.onSaveProgress === next.onSaveProgress &&
+    prev.onDelete === next.onDelete,
 );
 
 ObjetivoItemCard.displayName = "ObjetivoItemCard";

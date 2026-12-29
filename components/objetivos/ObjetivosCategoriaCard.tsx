@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import type { ObjetivosGrupo } from "@/types/objetivos";
 import { ObjetivoItemCard } from "./ObjetivoItemCard";
 
@@ -10,8 +10,6 @@ type Props = {
   deletingIds: string[];
   onSaveProgress: (objetivoId: string, progresso: number) => Promise<void>;
   onDelete: (objetivoId: string) => Promise<void>;
-  defaultOpen?: boolean;
-  expandirTudo?: boolean;
   somenteLeitura?: boolean;
   edicaoBloqueada?: boolean;
 };
@@ -22,109 +20,67 @@ function ObjetivosCategoriaCardComponent({
   deletingIds,
   onSaveProgress,
   onDelete,
-  defaultOpen = false,
-  expandirTudo = false,
   somenteLeitura = false,
   edicaoBloqueada = false,
 }: Props) {
   const cor = grupo.categoria.cor;
-  const [aberto, setAberto] = useState(defaultOpen);
-
   const savingIdsSet = useMemo(() => new Set(savingIds), [savingIds]);
   const deletingIdsSet = useMemo(() => new Set(deletingIds), [deletingIds]);
 
-  useEffect(() => {
-    if (expandirTudo) {
-      setAberto(true);
-    } else {
-      setAberto(defaultOpen);
-    }
-  }, [expandirTudo, defaultOpen]);
-
   return (
     <section
-      className="rounded-[20px] overflow-hidden border shadow-[0_10px_24px_rgba(0,0,0,0.28)]"
+      className="overflow-hidden rounded-[14px] border-2"
       style={{
-        borderColor: `${cor}35`,
-        backgroundImage: `
-          radial-gradient(900px 260px at 0% 0%, ${cor}14, transparent 58%),
-          radial-gradient(700px 220px at 100% 100%, ${cor}10, transparent 60%),
-          linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015))
-        `,
-        backgroundColor: "#111",
+        borderColor: `${cor}a6`,
+        backgroundColor: "#151515",
       }}
+      aria-label={grupo.categoria.nome}
     >
-      <button
-        type="button"
-        onClick={() => setAberto((v) => !v)}
-        className="w-full flex items-center justify-between gap-3 px-4 py-4 text-left"
-        style={{ borderBottom: aberto ? `1px solid ${cor}30` : "none" }}
+      {/* Cabeçalho fixo: todas as categorias permanecem abertas. */}
+      <div
+        className="flex items-center justify-between gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2"
+        style={{
+          borderBottom: `1px solid ${cor}50`,
+          backgroundColor: `${cor}0c`,
+        }}
       >
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
-            className="w-[12px] h-[12px] rounded-full shrink-0"
-            style={{
-              background: cor,
-              boxShadow: `0 0 14px ${cor}`,
-            }}
+            aria-hidden="true"
+            className="h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5"
+            style={{ background: cor, boxShadow: `0 0 8px ${cor}65` }}
           />
-
-          <div className="min-w-0 flex-1">
-            <div className="font-extrabold text-[1rem] sm:text-[1.05rem] truncate">
-              {grupo.categoria.nome}
-            </div>
-
-            <div className="mt-1 text-[0.8rem] text-[#bdbdbd] font-medium sm:hidden">
-              {grupo.metricas.concluidos}/{grupo.metricas.total} objetivos
-            </div>
-          </div>
+          <h2 className="min-w-0 break-words text-[0.9rem] leading-tight font-bold text-white sm:text-base md:text-[1.2rem]">
+            {grupo.categoria.nome}
+          </h2>
         </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <div
-            className="text-[1.1rem] sm:text-[1.35rem] leading-none font-black tracking-[-0.5px]"
-            style={{ color: cor }}
-          >
-            {grupo.metricas.media}%
-          </div>
-
+        <div className="flex shrink-0 items-center gap-2 tabular-nums sm:gap-4">
           <span
-            className={`text-[1rem] transition-transform duration-200 ${
-              aberto ? "rotate-180" : ""
-            }`}
-            style={{ color: cor }}
+            aria-label={`${grupo.metricas.concluidos} de ${grupo.metricas.total} objetivos concluídos`}
+            className="text-[0.72rem] font-medium text-white/60 sm:text-sm md:text-[1.05rem]"
           >
-            ▼
+            {grupo.metricas.concluidos}/{grupo.metricas.total}
           </span>
+          <strong className="text-[0.88rem] leading-none font-bold sm:text-lg md:text-[1.35rem]" style={{ color: cor }}>
+            {grupo.metricas.media}%
+          </strong>
         </div>
-      </button>
+      </div>
 
-      <div className={`${aberto ? "block" : "hidden"} px-3 pb-3 pt-2`}>
-        <div className="hidden sm:flex flex-wrap gap-[8px_12px] items-center mb-4">
-          <div className="text-[#f0f0f0] font-bold text-[0.95rem]">
-            concluído
-          </div>
-
-          <div className="text-[0.9rem] text-[#d8d8d8] font-bold whitespace-nowrap px-[10px] py-[6px] rounded-full bg-white/5 border border-white/10">
-            {grupo.metricas.concluidos} / {grupo.metricas.total} objetivos
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          {grupo.objetivos.map((objetivo) => (
-            <ObjetivoItemCard
-              key={objetivo.id}
-              objetivo={objetivo}
-              corCategoria={cor}
-              isSaving={savingIdsSet.has(objetivo.id)}
-              isDeleting={deletingIdsSet.has(objetivo.id)}
-              somenteLeitura={somenteLeitura}
-              edicaoBloqueada={edicaoBloqueada}
-              onSaveProgress={onSaveProgress}
-              onDelete={onDelete}
-            />
-          ))}
-        </div>
+      <div className="divide-y divide-white/[0.075] px-2.5 sm:px-4">
+        {grupo.objetivos.map((objetivo) => (
+          <ObjetivoItemCard
+            key={objetivo.id}
+            objetivo={objetivo}
+            corCategoria={cor}
+            isSaving={savingIdsSet.has(objetivo.id)}
+            isDeleting={deletingIdsSet.has(objetivo.id)}
+            somenteLeitura={somenteLeitura}
+            edicaoBloqueada={edicaoBloqueada}
+            onSaveProgress={onSaveProgress}
+            onDelete={onDelete}
+          />
+        ))}
       </div>
     </section>
   );
@@ -132,19 +88,14 @@ function ObjetivosCategoriaCardComponent({
 
 export const ObjetivosCategoriaCard = memo(
   ObjetivosCategoriaCardComponent,
-  (prevProps, nextProps) => {
-    return (
-      prevProps.grupo === nextProps.grupo &&
-      prevProps.savingIds === nextProps.savingIds &&
-      prevProps.deletingIds === nextProps.deletingIds &&
-      prevProps.onSaveProgress === nextProps.onSaveProgress &&
-      prevProps.onDelete === nextProps.onDelete &&
-      prevProps.defaultOpen === nextProps.defaultOpen &&
-      prevProps.expandirTudo === nextProps.expandirTudo &&
-      prevProps.somenteLeitura === nextProps.somenteLeitura &&
-      prevProps.edicaoBloqueada === nextProps.edicaoBloqueada
-    );
-  }
+  (prev, next) =>
+    prev.grupo === next.grupo &&
+    prev.savingIds === next.savingIds &&
+    prev.deletingIds === next.deletingIds &&
+    prev.onSaveProgress === next.onSaveProgress &&
+    prev.onDelete === next.onDelete &&
+    prev.somenteLeitura === next.somenteLeitura &&
+    prev.edicaoBloqueada === next.edicaoBloqueada,
 );
 
 ObjetivosCategoriaCard.displayName = "ObjetivosCategoriaCard";
