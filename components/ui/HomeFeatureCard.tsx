@@ -20,6 +20,9 @@ type Props = {
   prefetch?: boolean;
   /** Usa uma versão menor somente no celular. Desktop permanece igual. */
   compactMobile?: boolean;
+  /** Número de conclusões. null indica carregamento/indisponibilidade.
+   * Não informar esta prop mantém o card original. */
+  totalRealizacoes?: number | null;
 };
 
 const imagensJoias: Record<CorJoia, string> = {
@@ -39,8 +42,14 @@ export default function HomeFeatureCard({
   joiaCor,
   prefetch,
   compactMobile = false,
+  totalRealizacoes,
 }: Props) {
   const imagemJoia = joiaCor ? imagensJoias[joiaCor] : null;
+  const mostrarContador = totalRealizacoes !== undefined;
+  const textoContador =
+    totalRealizacoes === null || totalRealizacoes === undefined
+      ? "—"
+      : `${totalRealizacoes}x`;
 
   const baseClasses = `
     relative
@@ -128,11 +137,29 @@ export default function HomeFeatureCard({
           w-full
           text-center
           leading-tight
-          ${compactMobile && imagemJoia ? "pl-7 pr-1 sm:px-0" : ""}
+          ${mostrarContador ? "px-[3.5rem] sm:px-[4rem]" : compactMobile && imagemJoia ? "pl-7 pr-1 sm:px-0" : ""}
         `}
       >
         {title}
       </span>
+
+      {mostrarContador && (
+        <span
+          className="pointer-events-none absolute right-2 top-1/2 z-20 flex min-w-[2.3rem] -translate-y-1/2 items-center justify-center rounded-lg bg-black/25 px-1.5 py-1 text-[0.72rem] font-bold leading-none tabular-nums sm:right-3 sm:min-w-[2.6rem] sm:px-2 sm:py-1.5 sm:text-[0.82rem]"
+          title={
+            totalRealizacoes === null
+              ? "Histórico ainda indisponível"
+              : `${totalRealizacoes} vezes concluído no histórico`
+          }
+          aria-label={
+            totalRealizacoes === null
+              ? "Total histórico indisponível"
+              : `${totalRealizacoes} conclusões no histórico`
+          }
+        >
+          {textoContador}
+        </span>
+      )}
     </>
   );
 

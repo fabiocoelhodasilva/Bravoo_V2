@@ -6,7 +6,6 @@ import {
   type DadosClassificacaoMandalas,
   type DistribuicaoClassificacaoMandalas,
 } from "@/lib/gamificacao/geral/classificacao-mandalas";
-import { EstrelaClassificacao } from "./ClassificacaoUsuario";
 
 const IMAGEM_MANDALA = "/imagens/joias/mandala_5.png";
 
@@ -190,8 +189,6 @@ export default function ClassificacoesModal({
           <tbody>
             {categorias.map((categoria) => {
               const atual = categoria.id === classificacao.categoria_id;
-              const conquistada =
-                categoria.ordem <= classificacao.categoria_ordem;
 
               const quantidade = distribuicaoCompleta
                 ? quantidades?.get(categoria.id)
@@ -218,19 +215,6 @@ export default function ClassificacoesModal({
                     } ${estiloCelula}`}
                   >
                     <span>{categoria.nome}</span>
-                    <span
-                      className={`ml-1 inline-flex align-middle ${
-                        atual ? "" : "opacity-55"
-                      }`}
-                    >
-                      <EstrelaClassificacao
-                        conquistada={conquistada}
-                        className="text-sm"
-                      />
-                      <span className="sr-only">
-                        {conquistada ? "Conquistada" : "Ainda não conquistada"}
-                      </span>
-                    </span>
                     {atual && (
                       <span className="ml-1 whitespace-nowrap text-[0.62rem] font-semibold text-[#FFD58B]">
                         (Atual)

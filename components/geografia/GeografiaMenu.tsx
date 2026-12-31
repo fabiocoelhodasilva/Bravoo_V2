@@ -9,6 +9,8 @@ import { buscarPerfilAtivo } from "@/lib/perfis/perfil-client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { useHistoricoGeografia } from "@/lib/geografia/historico-geografia";
 
 import HeaderInterno from "@/components/ui/HeaderInterno";
 import BotaoVoltar from "@/components/ui/BotaoVoltar";
@@ -67,6 +69,8 @@ function obterHojeLocalIso() {
 
 export default function GeografiaMenu() {
   const router = useRouter();
+  const { perfilAtivoId } = useAuth();
+  const historico = useHistoricoGeografia(perfilAtivoId);
 
   const [dataSelecionada, setDataSelecionada] = useState(obterHojeLocalIso());
   const [joiasSemana, setJoiasSemana] = useState<Record<string, string>>({});
@@ -291,30 +295,35 @@ export default function GeografiaMenu() {
         <div className="mt-4 flex w-full max-w-sm animate-fade-in flex-col gap-3 sm:mt-6 sm:gap-5">
           <HomeFeatureCard
             title="América do Sul"
+            totalRealizacoes={historico?.americaDoSul ?? null}
             href="/geografia/america-do-sul/paises"
             colorClass="bg-[var(--color-5)] hover:brightness-110"
           />
 
           <HomeFeatureCard
             title="América Central"
+            totalRealizacoes={historico?.americaCentral ?? null}
             href="/geografia/america-central/paises"
             colorClass="bg-[var(--color-6)] hover:brightness-110"
           />
 
           <HomeFeatureCard
             title="América do Norte"
+            totalRealizacoes={historico?.americaDoNorte ?? null}
             href="/geografia/america-do-norte/paises"
             colorClass="bg-[var(--color-7)] hover:brightness-110"
           />
 
           <HomeFeatureCard
             title="Europa"
+            totalRealizacoes={historico?.europa ?? null}
             href="/geografia/europa"
             colorClass="bg-[var(--color-2)] hover:brightness-110"
           />
 
           <HomeFeatureCard
             title="Brasil"
+            totalRealizacoes={historico?.brasil ?? null}
             href="/geografia/brasil"
             colorClass="bg-[var(--color-4)] hover:brightness-110"
           />

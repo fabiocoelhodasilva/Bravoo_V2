@@ -21,7 +21,9 @@ import HomeFeatureCard from "../ui/HomeFeatureCard";
 import StudentDashboard_Resumo from "../gamification/StudentDashboard_Resumo";
 import ClassificacaoUsuario from "../gamification/ClassificacaoUsuario";
 import ClassificacoesModal from "../gamification/ClassificacoesModal";
+import EstrelasBibliaModal from "../gamification/EstrelasBibliaModal";
 import { useClassificacaoMandalas } from "@/lib/gamificacao/geral/use-classificacao-mandalas";
+import { useEstrelasBiblia } from "@/lib/gamificacao/geral/use-estrelas-biblia";
 import { supabase } from "@/lib/supabase/client";
 import { obterPerfilAtivo, buscarPerfilAtivo } from "@/lib/perfis/perfil-client";
 
@@ -181,18 +183,33 @@ export default function StudentDashboard() {
 
   // Classificação anual compartilhada entre os layouts mobile e desktop.
   const dadosClassificacao = useClassificacaoMandalas(perfilAtivoId);
-  const [perfilClassificacoesAberto, setPerfilClassificacoesAberto] =
-    useState<string | null>(null);
+  // Estrelas da Bíblia: ciclo vigente, sem vínculo com a temporada de mandalas.
+  const estrelasBiblia = useEstrelasBiblia(perfilAtivoId);
+  // Uma única janela de conquistas por vez, vinculada ao perfil ativo.
+  const [janelaConquistas, setJanelaConquistas] = useState<{
+    perfilId: string;
+    tipo: "graduacoes" | "estrelas";
+  } | null>(null);
 
   function abrirClassificacoes() {
     if (perfilAtivoId && dadosClassificacao) {
-      setPerfilClassificacoesAberto(perfilAtivoId);
+      setJanelaConquistas({ perfilId: perfilAtivoId, tipo: "graduacoes" });
     }
+  }
+
+  function abrirEstrelasBiblia() {
+    if (perfilAtivoId && estrelasBiblia) {
+      setJanelaConquistas({ perfilId: perfilAtivoId, tipo: "estrelas" });
+    }
+  }
+
+  function fecharJanelaConquistas() {
+    setJanelaConquistas(null);
   }
 
   // Fecha a janela ao trocar de perfil.
   useEffect(() => {
-    setPerfilClassificacoesAberto(null);
+    setJanelaConquistas(null);
   }, [perfilAtivoId]);
 
   const [dashboardPronto, setDashboardPronto] = useState(false);
@@ -819,13 +836,24 @@ export default function StudentDashboard() {
 
       <MandalaVooCalendario />
 
-      {/* Janela única, compartilhada pelos dois layouts. */}
+      {/* Janelas de conquistas compartilhadas pelos dois layouts. */}
       {dadosClassificacao &&
         perfilAtivoId &&
-        perfilClassificacoesAberto === perfilAtivoId && (
+        janelaConquistas?.perfilId === perfilAtivoId &&
+        janelaConquistas.tipo === "graduacoes" && (
           <ClassificacoesModal
             dados={dadosClassificacao}
-            onClose={() => setPerfilClassificacoesAberto(null)}
+            onClose={fecharJanelaConquistas}
+          />
+        )}
+
+      {perfilAtivoId &&
+        janelaConquistas?.perfilId === perfilAtivoId &&
+        janelaConquistas.tipo === "estrelas" && (
+          <EstrelasBibliaModal
+            key={perfilAtivoId}
+            perfilId={perfilAtivoId}
+            onClose={fecharJanelaConquistas}
           />
         )}
 
@@ -883,7 +911,9 @@ export default function StudentDashboard() {
           </h1>
           <ClassificacaoUsuario
             dados={dadosClassificacao}
+            estrelasBiblia={estrelasBiblia}
             onAbrir={abrirClassificacoes}
+            onAbrirEstrelas={abrirEstrelasBiblia}
           />
         </div>
 
@@ -936,7 +966,9 @@ export default function StudentDashboard() {
             </h1>
             <ClassificacaoUsuario
               dados={dadosClassificacao}
+              estrelasBiblia={estrelasBiblia}
               onAbrir={abrirClassificacoes}
+              onAbrirEstrelas={abrirEstrelasBiblia}
             />
           </div>
 

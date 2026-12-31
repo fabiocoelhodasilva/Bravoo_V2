@@ -2,12 +2,18 @@
 
 import { encerrarSessao } from "@/lib/perfis/perfil-client";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { useHistoricoGeografia } from "@/lib/geografia/historico-geografia";
 import HeaderInterno from "@/components/ui/HeaderInterno";
 import BotaoVoltar from "@/components/ui/BotaoVoltar";
 import HomeFeatureCard from "@/components/ui/HomeFeatureCard";
 
 export default function BrasilMenuPage() {
   const router = useRouter();
+
+  // Reutiliza a consulta histórica do menu de Geografia.
+  const { perfilAtivoId } = useAuth();
+  const historico = useHistoricoGeografia(perfilAtivoId);
 
   async function handleLogout() {
     try {
@@ -39,18 +45,21 @@ export default function BrasilMenuPage() {
 
           <HomeFeatureCard
             title="Regiões do Brasil"
+            totalRealizacoes={historico?.porExercicio["brasil-regioes"] ?? null}
             href="/geografia/brasil/regioes"
             colorClass="bg-[var(--color-2)] hover:brightness-110"
           />
 
           <HomeFeatureCard
             title="Estados do Brasil"
+            totalRealizacoes={historico?.porExercicio["brasil-estados"] ?? null}
             href="/geografia/brasil/estados"
             colorClass="bg-[var(--color-5)] hover:brightness-110"
           />
 
           <HomeFeatureCard
             title="Capitais do Brasil"
+            totalRealizacoes={historico?.porExercicio["brasil-capitais"] ?? null}
             href="/geografia/brasil/capitais"
             colorClass="bg-[var(--color-6)] hover:brightness-110"
           />

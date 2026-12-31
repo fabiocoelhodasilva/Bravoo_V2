@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   carregarEstudoBiblico,
+  carregarProgressoBiblico,
   carregarVersiculos,
   type CapituloBiblia,
   type DuvidaBiblia,
@@ -33,6 +34,8 @@ export function EstudoBibliaModal({
   const [mapaVertical, setMapaVertical] = useState(false);
   const [livros, setLivros] = useState<LivroBiblia[]>([]);
   const [capitulos, setCapitulos] = useState<CapituloBiblia[]>([]);
+  const [numeroCiclo, setNumeroCiclo] = useState(1);
+  const [totalOutrosCiclosHoje, setTotalOutrosCiclosHoje] = useState(0);
   const [lidosAntes, setLidosAntes] = useState<string[]>([]);
   // As leituras já gravadas são independentes do capítulo em edição.
   const [registradosHoje, setRegistradosHoje] = useState<string[]>([]);
@@ -77,23 +80,28 @@ export function EstudoBibliaModal({
       if (!ativo) return;
       setLivros(dados.livros);
       setCapitulos(dados.capitulos);
+      setNumeroCiclo(dados.numeroCiclo);
+      setTotalOutrosCiclosHoje(dados.totalOutrosCiclosHoje);
       setLidosAntes(dados.lidosAntes);
       setRegistradosHoje(dados.selecao.capitulos);
       setDuvidasSalvas(dados.selecao.duvidas);
       setSelecionados([]);
       setDuvidas([]);
-      setStatusConcluido(concluida || dados.selecao.capitulos.length > 0);
+      setStatusConcluido(dados.concluidaHoje);
       setAlterado(false);
       const ultimoLido = dados.capitulos.find(c => c.id === dados.ultimoCapituloId);
       setLivroId(ultimoLido?.livro_id ?? dados.livros[0]?.id ?? "");
     }).catch(e => {
       console.error("Erro ao carregar estudo bíblico:", e);
-      if (ativo) setErro("Não foi possível carregar o estudo bíblico.");
+      if (ativo) {
+        setLivros([]);
+        setErro("Não foi possível carregar o estudo bíblico.");
+      }
     }).finally(() => {
       if (ativo) setCarregando(false);
     });
     return () => { ativo = false; };
-  }, [usuarioId, tarefaId, dataReferencia, versao, concluida]);
+  }, [usuarioId, tarefaId, dataReferencia, versao]);
 
   useEffect(() => {
     let ativo = true;
@@ -303,7 +311,7 @@ export function EstudoBibliaModal({
 
     if (acao === "registrar" && (!alvo || etapa === "capitulos")) return;
     if (acao === "retirar" && (!alvo || !hojeRegistrados.has(alvo))) return;
-    if (acao === "desmarcar" && (registradosHoje.length || !statusConcluido)) return;
+    if (acao === "desmarcar" && (registradosHoje.length || totalOutrosCiclosHoje || !statusConcluido)) return;
 
     const nova = obterDuvidaEmEdicao();
     if (acao === "registrar" && versiculoId && !nova) {
@@ -328,11 +336,16 @@ export function EstudoBibliaModal({
     setErro("");
     setMensagemSucesso("");
     try {
-      // A RPC existente recebe a seleção COMPLETA do dia. Reconsulta antes
-      // de cada operação para preservar os outros capítulos e suas dúvidas.
-      const atual = await carregarEstudoBiblico(usuarioId, tarefaId, dataReferencia);
+      // A RPC recebe a seleção COMPLETA do dia no ciclo em edição.
+      // Reconsulta sem baixar o catálogo novamente, para preservar os demais registros.
+      const atual = await carregarProgressoBiblico(usuarioId, tarefaId, dataReferencia);
 
-      if (acao === "desmarcar" && atual.selecao.capitulos.length) {
+      if (atual.numeroCiclo !== numeroCiclo) {
+        setErro("Você avançou de ciclo. Feche e reabra o mapa para continuar.");
+        return;
+      }
+
+      if (acao === "desmarcar" && (atual.selecao.capitulos.length || atual.totalOutrosCiclosHoje)) {
         setErro("Há leituras registradas hoje. Feche e reabra o mapa para continuar.");
         return;
       }
@@ -357,15 +370,45 @@ export function EstudoBibliaModal({
         ? [...outrosDuvidas, ...duvidasCapitulo] : outrosDuvidas;
 
       // Uma transação por capítulo; os registros de outros capítulos ficam intactos.
-      await onSalvar({ capitulos: capitulosFinais, duvidas: duvidasFinais });
+      await onSalvar({
+        numeroCiclo: atual.numeroCiclo,
+        capitulos: capitulosFinais,
+        duvidas: duvidasFinais,
+      });
 
-      setRegistradosHoje(capitulosFinais);
-      setDuvidasSalvas(duvidasFinais);
-      setLidosAntes(atual.lidosAntes);
-      setStatusConcluido(capitulosFinais.length > 0);
-      setMensagemSucesso(acao === "registrar"
-        ? `${nomeCapitulo(alvo)} registrado!`
-        : acao === "retirar" ? `${nomeCapitulo(alvo)} retirado da leitura de hoje.` : "Conclusão desmarcada.");
+      // O banco pode ter encerrado o ciclo neste salvamento.
+      // Nunca reaproveita as seleções do ciclo anterior na nova leitura.
+      let atualizado: Awaited<ReturnType<typeof carregarProgressoBiblico>> | null = null;
+      try {
+        atualizado = await carregarProgressoBiblico(usuarioId, tarefaId, dataReferencia);
+      } catch (e) {
+        console.error("Leitura salva; erro ao recarregar o ciclo:", e);
+      }
+
+      if (atualizado) {
+        const mudouCiclo = atualizado.numeroCiclo !== numeroCiclo;
+        setNumeroCiclo(atualizado.numeroCiclo);
+        setTotalOutrosCiclosHoje(atualizado.totalOutrosCiclosHoje);
+        setRegistradosHoje(atualizado.selecao.capitulos);
+        setDuvidasSalvas(atualizado.selecao.duvidas);
+        setLidosAntes(atualizado.lidosAntes);
+        setStatusConcluido(atualizado.concluidaHoje);
+
+        if (mudouCiclo) {
+          const ultimo = mapaCapitulos.get(atualizado.ultimoCapituloId ?? "");
+          setLivroId(ultimo?.livro_id ?? livros[0]?.id ?? "");
+          setMensagemSucesso("Parabéns! Você completou a Bíblia e começou um novo ciclo!");
+        } else {
+          setMensagemSucesso(acao === "registrar"
+            ? `${nomeCapitulo(alvo)} registrado!`
+            : acao === "retirar" ? `${nomeCapitulo(alvo)} retirado da leitura de hoje.` : "Conclusão desmarcada.");
+        }
+      } else {
+        // O salvamento aconteceu. Bloqueia nova edição ate recarregar,
+        // em vez de informar que falhou ou permitir salvar em um ciclo antigo.
+        setLivros([]);
+        setErro("Alteração salva! Atualize o mapa para continuar.");
+      }
       setSelecionados([]);
       setDuvidas([]);
       setCapituloDuvida("");
@@ -385,6 +428,7 @@ export function EstudoBibliaModal({
 
   const dataLegivel = dataReferencia.split("-").reverse().join("/");
   const totalVisivel = new Set([...lidosAntes, ...registradosHoje]).size;
+  const totalRegistradoHoje = registradosHoje.length + totalOutrosCiclosHoje;
 
   // As duas apresentações usam os mesmos botões, legendas e regras de cor.
   function renderCapitulos(lista: CapituloBiblia[]) {
@@ -431,7 +475,7 @@ export function EstudoBibliaModal({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 id="estudo-biblia-titulo" className="text-xl font-bold text-[#e9891d] sm:text-2xl">Estudo da Bíblia</h2>
-            <p className="mt-0.5 text-xs text-white/65">{dataLegivel}</p>
+            <p className="mt-0.5 text-xs text-white/65">{dataLegivel} · {numeroCiclo}º ciclo</p>
           </div>
           <button type="button" disabled={salvando} className={BOTAO} onClick={fechar}>Fechar</button>
         </div>
@@ -456,7 +500,7 @@ export function EstudoBibliaModal({
           {mapaVertical ? (
             <div className="space-y-4 p-3 sm:p-5">
               <p className="text-center text-xs font-medium text-[#5dc6a1]">
-                {totalVisivel} de {capitulos.length} capítulos lidos em {dataReferencia.slice(0, 4)}
+                {totalVisivel} de {capitulos.length} capítulos lidos neste ciclo
               </p>
               {(["antigo", "novo"] as const).map(testamento => (
                 <section key={testamento} aria-label={testamento === "antigo" ? "Antigo Testamento" : "Novo Testamento"}
@@ -529,7 +573,7 @@ export function EstudoBibliaModal({
               {renderCapitulos(capitulosVisiveis)}
               {renderLegenda()}
               <div className="mt-4 border-t border-white/10 pt-3 text-sm text-white/75">
-                <span className="font-semibold text-[#5dc6a1]">{totalVisivel} de {capitulos.length} capítulos</span> no ano de {dataReferencia.slice(0, 4)}.
+                <span className="font-semibold text-[#5dc6a1]">{totalVisivel} de {capitulos.length} capítulos</span> lidos neste ciclo.
               </div>
             </section>
           </div>
@@ -537,7 +581,10 @@ export function EstudoBibliaModal({
           )}
 
           <section className="mx-3 mb-3 rounded-2xl border border-white/10 bg-[#151515] p-3 sm:mx-5 sm:p-4">
-            <h3 className="text-sm font-semibold text-white">Capítulos registrados hoje ({registradosHoje.length})</h3>
+            <h3 className="text-sm font-semibold text-white">Capítulos registrados hoje ({registradosHoje.length}){totalOutrosCiclosHoje > 0 ? " · ciclo atual" : ""}</h3>
+            {totalOutrosCiclosHoje > 0 && (
+              <p className="mt-2 text-xs text-white/60">Este dia também tem {totalOutrosCiclosHoje} capítulo(s) registrado(s) em outro ciclo.</p>
+            )}
             {registradosOrdenados.length ? (
               <div className="mt-3 flex max-h-28 flex-wrap gap-2 overflow-y-auto">
                 {registradosOrdenados.map(c => (
@@ -678,14 +725,14 @@ export function EstudoBibliaModal({
             {etapa === "capitulos" ? (
               <>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <button type="button" className={BOTAO} disabled={salvando} onClick={fechar}>{registradosHoje.length ? "Concluir" : "Fechar"}</button>
-                <span className="text-center text-sm font-semibold text-[#5dc6a1]">{registradosHoje.length} capítulo(s) registrado(s) hoje</span>
+                <button type="button" className={BOTAO} disabled={salvando} onClick={fechar}>{totalRegistradoHoje ? "Concluir" : "Fechar"}</button>
+                <span className="text-center text-sm font-semibold text-[#5dc6a1]">{totalRegistradoHoje} capítulo(s) registrado(s) hoje</span>
                 {capituloSelecionado ? (
                   <button type="button" onClick={avancarParaPergunta} disabled={salvando}
                     className="rounded-xl bg-[#5dc6a1] px-6 py-3 text-sm font-bold text-black transition hover:bg-[#85dfbd] disabled:opacity-40">
                     Continuar
                   </button>
-                ) : !registradosHoje.length && statusConcluido ? (
+                ) : !totalRegistradoHoje && statusConcluido ? (
                   <button type="button" onClick={() => void salvar("desmarcar")} disabled={salvando} className={BOTAO}>
                     {salvando ? "Salvando..." : "Desmarcar conclusão"}
                   </button>
