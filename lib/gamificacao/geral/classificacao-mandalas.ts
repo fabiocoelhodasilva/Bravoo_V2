@@ -43,11 +43,21 @@ export function obterAnoTemporadaMandalas() {
 ========================================================= */
 
 export async function buscarClassificacaoMandalas(
-  usuarioId: string
+  usuarioId: string,
+  anoReferencia?: number
 ): Promise<DadosClassificacaoMandalas> {
+  if (anoReferencia !== undefined &&
+      (!Number.isInteger(anoReferencia) || anoReferencia < 2026 || anoReferencia > 9998)) {
+    throw new Error("Ano da temporada inválido.");
+  }
+
+  const parametros = anoReferencia === undefined
+    ? { p_usuario_id: usuarioId }
+    : { p_usuario_id: usuarioId, p_ano_referencia: anoReferencia };
+
   const { data: retorno, error: erroClassificacao } = await supabase.rpc(
     "fn_next_classificacao_mandalas",
-    { p_usuario_id: usuarioId }
+    parametros
   );
 
   if (erroClassificacao) throw erroClassificacao;
@@ -59,6 +69,7 @@ export async function buscarClassificacaoMandalas(
   if (
     !classificacao ||
     !Number.isInteger(classificacao.ano_referencia) ||
+    (anoReferencia !== undefined && classificacao.ano_referencia !== anoReferencia) ||
     !Number.isInteger(classificacao.categoria_ordem) ||
     !Number.isInteger(classificacao.total_mandalas) ||
     classificacao.total_mandalas < 0
@@ -91,6 +102,72 @@ export async function buscarClassificacaoMandalas(
   }
 
   return { classificacao, categorias };
+}
+
+/* =========================================================
+   Temporadas existentes e acessíveis ao perfil.
+   Não mostra anos futuros ou anteriores ao cadastro do usuário.
+   Consulta sob demanda, apenas ao abrir o modal.
+========================================================= */
+
+export async function buscarTemporadasClassificacaoMandalas(
+  usuarioId: string,
+  anoAtual: number
+): Promise<number[]> {
+  if (!Number.isInteger(anoAtual) || anoAtual < 2026 || anoAtual > 9998) {
+    throw new Error("Ano da temporada inválido.");
+  }
+
+  // Primeira temporada da plataforma: não existe histórico anterior.
+  if (anoAtual === 2026) return [anoAtual];
+
+  const { data: perfil, error: erroPerfil } = await supabase
+    .from("usuarios_next")
+    .select("criado_em")
+    .eq("id", usuarioId)
+    .single();
+
+  if (erroPerfil || !perfil) throw erroPerfil ?? new Error("Perfil não encontrado.");
+
+  const anoCadastro = perfil.criado_em == null
+    ? 2026
+    : Number(String(perfil.criado_em).slice(0, 4));
+
+  if (!Number.isInteger(anoCadastro) || anoCadastro < 1 || anoCadastro > anoAtual) {
+    throw new Error("Data de cadastro inválida.");
+  }
+
+  const primeiroAno = Math.max(2026, anoCadastro);
+  if (primeiroAno === anoAtual) return [anoAtual];
+
+  const anos = new Set<number>([anoAtual]);
+  const tamanhoPagina = 500;
+
+  for (let inicio = 0; ; inicio += tamanhoPagina) {
+    const { data, error } = await supabase
+      .from("next_categorias_mandalas")
+      .select("ano_referencia")
+      .gte("ano_referencia", primeiroAno)
+      .lte("ano_referencia", anoAtual)
+      .order("ano_referencia", { ascending: true })
+      .order("ordem", { ascending: true })
+      .range(inicio, inicio + tamanhoPagina - 1);
+
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error("Temporadas indisponíveis.");
+
+    for (const registro of data) {
+      if (Number.isInteger(registro.ano_referencia) &&
+          registro.ano_referencia >= primeiroAno &&
+          registro.ano_referencia <= anoAtual) {
+        anos.add(registro.ano_referencia);
+      }
+    }
+
+    if (data.length < tamanhoPagina) break;
+  }
+
+  return [...anos].sort((a, b) => a - b);
 }
 
 /* =========================================================

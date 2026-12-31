@@ -5,7 +5,6 @@
 ========================================================= */
 
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -22,10 +21,12 @@ import StudentDashboard_Resumo from "../gamification/StudentDashboard_Resumo";
 import ClassificacaoUsuario from "../gamification/ClassificacaoUsuario";
 import ClassificacoesModal from "../gamification/ClassificacoesModal";
 import EstrelasBibliaModal from "../gamification/EstrelasBibliaModal";
+import CelebracaoAnoNovo from "../gamification/CelebracaoAnoNovo";
 import { useClassificacaoMandalas } from "@/lib/gamificacao/geral/use-classificacao-mandalas";
+import { adicionarDiasIso, useHistoricoMandalas } from "@/lib/gamificacao/geral/use-historico-mandalas";
 import { useEstrelasBiblia } from "@/lib/gamificacao/geral/use-estrelas-biblia";
 import { supabase } from "@/lib/supabase/client";
-import { obterPerfilAtivo, buscarPerfilAtivo } from "@/lib/perfis/perfil-client";
+import { obterPerfilAtivo } from "@/lib/perfis/perfil-client";
 
 /* =========================================================
    Carregamento leve da mandala/resumo
@@ -99,27 +100,24 @@ type DashboardState = {
   temJoiaVirtudesHoje: boolean;
 };
 
-type JoiaSemanaRegistro = {
-  materia_id: string;
-  data_conquista: string;
+type ResultadoDashboard = {
+  perfilId: string;
+  dataReferencia: string;
+  dados: DashboardState;
+};
+
+const DASHBOARD_VAZIO: DashboardState = {
+  nomeUsuario: "",
+  temJoiaMeuDiaHoje: false,
+  temJoiaEspiritualHoje: false,
+  temJoiaGeografiaHoje: false,
+  temJoiaMatematicaHoje: false,
+  temJoiaVirtudesHoje: false,
 };
 
 /* =========================================================
    Funções auxiliares
 ========================================================= */
-
-function obterDataLocalHoje() {
-  const hoje = new Date();
-
-  const ano = hoje.getFullYear();
-  const mes = String(hoje.getMonth() + 1).padStart(
-    2,
-    "0"
-  );
-  const dia = String(hoje.getDate()).padStart(2, "0");
-
-  return `${ano}-${mes}-${dia}`;
-}
 
 function parseIsoDateLocal(iso: string) {
   const [ano, mes, dia] = iso.split("-").map(Number);
@@ -182,7 +180,20 @@ export default function StudentDashboard() {
   const { contaId, perfilAtivoId } = useAuth();
 
   // Classificação anual compartilhada entre os layouts mobile e desktop.
-  const dadosClassificacao = useClassificacaoMandalas(perfilAtivoId);
+  const classificacaoCarregada = useClassificacaoMandalas(perfilAtivoId);
+  // Histórico vitalício compartilhado: persistência e ambos os calendários.
+  const {
+    hojeIso,
+    historico: historicoMandalas,
+    recarregar: recarregarHistorico,
+  } = useHistoricoMandalas(perfilAtivoId);
+
+  // Não exibe o total de dezembro como se fosse o da temporada nova.
+  const dadosClassificacao =
+    classificacaoCarregada?.classificacao.ano_referencia === Number(hojeIso.slice(0, 4))
+      ? classificacaoCarregada
+      : null;
+  const totalMandalasTemporada = dadosClassificacao?.classificacao.total_mandalas ?? null;
   // Estrelas da Bíblia: ciclo vigente, sem vínculo com a temporada de mandalas.
   const estrelasBiblia = useEstrelasBiblia(perfilAtivoId);
   // Uma única janela de conquistas por vez, vinculada ao perfil ativo.
@@ -213,18 +224,16 @@ export default function StudentDashboard() {
   }, [perfilAtivoId]);
 
   const [dashboardPronto, setDashboardPronto] = useState(false);
-  const componenteAtivoRef = useRef(true);
-  const carregandoDashboardRef = useRef(false);
+  const [resultadoDashboard, setResultadoDashboard] =
+    useState<ResultadoDashboard | null>(null);
 
-  const [dashboard, setDashboard] =
-    useState<DashboardState>({
-      nomeUsuario: "",
-      temJoiaMeuDiaHoje: false,
-      temJoiaEspiritualHoje: false,
-      temJoiaGeografiaHoje: false,
-      temJoiaMatematicaHoje: false,
-      temJoiaVirtudesHoje: false,
-    });
+  // O perfil e a data fazem parte da identidade dos dados diários.
+  const dashboardDoPerfil =
+    resultadoDashboard?.perfilId === perfilAtivoId ? resultadoDashboard : null;
+  const dashboard =
+    dashboardDoPerfil?.dataReferencia === hojeIso
+      ? dashboardDoPerfil.dados
+      : { ...DASHBOARD_VAZIO, nomeUsuario: dashboardDoPerfil?.dados.nomeUsuario ?? "" };
 
   const [carregarResumo, setCarregarResumo] =
     useState(false);
@@ -232,11 +241,18 @@ export default function StudentDashboard() {
   const [mostrarPopup, setMostrarPopup] =
     useState(false);
 
-  const [dataSemana, setDataSemana] =
-    useState(obterDataLocalHoje());
+  const [dataSemana, setDataSemana] = useState(hojeIso);
+  const diaAnteriorRef = useRef(hojeIso);
 
-  const [mandalasSemana, setMandalasSemana] =
-    useState<Record<string, string>>({});
+  // A semana atual acompanha a virada da data. Uma semana consultada
+  // manualmente continua aberta até o usuário voltar à semana atual.
+  useEffect(() => {
+    const diaAnterior = diaAnteriorRef.current;
+    if (diaAnterior !== hojeIso) {
+      setDataSemana((data) => data === diaAnterior ? hojeIso : data);
+      diaAnteriorRef.current = hojeIso;
+    }
+  }, [hojeIso]);
 
   const dataAtualSemana = useMemo(
     () => parseIsoDateLocal(dataSemana),
@@ -246,11 +262,6 @@ export default function StudentDashboard() {
   const inicioSemana = useMemo(
     () => getStartOfWeekSunday(dataAtualSemana),
     [dataAtualSemana]
-  );
-
-  const fimSemana = useMemo(
-    () => addDays(inicioSemana, 6),
-    [inicioSemana]
   );
 
   const diasDaSemana = useMemo(() => {
@@ -272,10 +283,15 @@ export default function StudentDashboard() {
     );
   }, [inicioSemana]);
 
-  const hojeIso = useMemo(
-    () => obterDataLocalHoje(),
-    []
-  );
+  const mandalasSemana = useMemo(() => {
+    const resultado: Record<string, string> = {};
+    if (historicoMandalas.status !== "carregado") return resultado;
+    const datas = new Set(historicoMandalas.datasComMandala);
+    for (const dia of diasDaSemana) {
+      if (datas.has(dia.iso)) resultado[dia.iso] = "/imagens/joias/mandala_5.png";
+    }
+    return resultado;
+  }, [historicoMandalas, diasDaSemana]);
 
   const {
     nomeUsuario,
@@ -290,61 +306,96 @@ export default function StudentDashboard() {
      Carrega dados mínimos do perfil ativo
   ========================================================= */
 
-  const carregarDashboard = useCallback(async () => {
-    if (carregandoDashboardRef.current) {
-      return;
+  useEffect(() => {
+    setDashboardPronto(false);
+    setMostrarPopup(false);
+    if (!perfilAtivoId) return;
+
+    const perfilId = perfilAtivoId;
+    let cancelado = false;
+    let versao = 0;
+    let timer: number | undefined;
+
+    async function carregarDashboard() {
+      const versaoAtual = ++versao;
+      try {
+        const perfil = await obterPerfilAtivo();
+        if (cancelado || versaoAtual !== versao || !perfil || perfil.id !== perfilId) return;
+
+        // O banco armazena timestamp sem fuso, em horário de São Paulo.
+        // Intervalo semiaberto evita incluir joias da temporada seguinte.
+        const { data: joias, error } = await supabase
+          .from("next_joias_usuario")
+          .select("materia_id")
+          .eq("usuario_id", perfilId)
+          .in("materia_id", [...MATERIAS_MANDALA])
+          .gte("data_conquista", `${hojeIso} 00:00:00`)
+          .lt("data_conquista", `${adicionarDiasIso(hojeIso, 1)} 00:00:00`);
+        if (error) throw error;
+        if (cancelado || versaoAtual !== versao) return;
+
+        const materias = new Set((joias ?? []).map((joia) => joia.materia_id));
+        setResultadoDashboard({
+          perfilId,
+          dataReferencia: hojeIso,
+          dados: {
+            nomeUsuario: perfil.nome?.trim().split(/\s+/)[0] ?? "",
+            temJoiaMeuDiaHoje: materias.has(MATERIA_MEU_DIA_ID),
+            temJoiaEspiritualHoje: materias.has(MATERIA_ESPIRITUAL_ID),
+            temJoiaGeografiaHoje: materias.has(MATERIA_GEOGRAFIA_ID),
+            temJoiaMatematicaHoje: materias.has(MATERIA_MATEMATICA_ID),
+            temJoiaVirtudesHoje: materias.has(MATERIA_VIRTUDES_ID),
+          },
+        });
+
+        if (!usuarioTemAteDezDias(perfil.criado_em ?? undefined)) {
+          setMostrarPopup(false);
+          return;
+        }
+
+        // Popup original, uma vez por dia e por perfil.
+        const chavePopup = `student_dashboard_popup_mandala_data:${perfilId}`;
+        if (localStorage.getItem(chavePopup) !== hojeIso) {
+          setMostrarPopup(true);
+          localStorage.setItem(chavePopup, hojeIso);
+        } else {
+          setMostrarPopup(false);
+        }
+      } catch (error) {
+        if (!cancelado && versaoAtual === versao) {
+          console.error("Erro ao carregar dashboard do perfil:", error);
+        }
+      } finally {
+        if (!cancelado && versaoAtual === versao) setDashboardPronto(true);
+      }
     }
 
-    carregandoDashboardRef.current = true;
-
-    try {
-      // A RPC antiga não recebe perfil: a leitura explícita evita usar o responsável.
-      const perfil = await obterPerfilAtivo();
-      const hojePerfil = obterDataLocalHoje();
-      const { data: joias, error } = await supabase.from("next_joias_usuario")
-        .select("materia_id")
-        .eq("usuario_id", perfil.id)
-        .gte("data_conquista", `${hojePerfil}T00:00:00-03:00`)
-        .lte("data_conquista", `${hojePerfil}T23:59:59.999-03:00`);
-      if (error) throw error;
-      if (!componenteAtivoRef.current) return;
-      const materias = new Set((joias ?? []).map((joia) => joia.materia_id));
-      setDashboard({
-        nomeUsuario: perfil.nome?.trim().split(/\s+/)[0] ?? "",
-        temJoiaMeuDiaHoje: materias.has(MATERIA_MEU_DIA_ID),
-        temJoiaEspiritualHoje: materias.has(MATERIA_ESPIRITUAL_ID),
-        temJoiaGeografiaHoje: materias.has(MATERIA_GEOGRAFIA_ID),
-        temJoiaMatematicaHoje: materias.has(MATERIA_MATEMATICA_ID),
-        temJoiaVirtudesHoje: materias.has(MATERIA_VIRTUDES_ID),
-      });
-      const contaTemAteDezDias = usuarioTemAteDezDias(perfil.criado_em ?? undefined);
-
-      if (!contaTemAteDezDias) {
-        setMostrarPopup(false);
-        return;
-      }
-
-      const hoje = obterDataLocalHoje();
-
-      const chavePopup =
-        `student_dashboard_popup_mandala_data:${perfil.id}`;
-
-      const ultimaDataPopup =
-        localStorage.getItem(chavePopup);
-
-      if (ultimaDataPopup !== hoje) {
-        setMostrarPopup(true);
-        localStorage.setItem(chavePopup, hoje);
-      } else {
-        setMostrarPopup(false);
-      }
-    } catch (error) {
-      console.error("Erro ao carregar dashboard do perfil:", error);
-    } finally {
-      carregandoDashboardRef.current = false;
-      if (componenteAtivoRef.current) setDashboardPronto(true);
+    function agendarAtualizacao() {
+      versao += 1;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void carregarDashboard(), 150);
     }
-  }, []);
+
+    function aoMostrarPagina() {
+      if (document.visibilityState === "visible") agendarAtualizacao();
+    }
+
+    void carregarDashboard();
+
+    window.addEventListener("focus", agendarAtualizacao);
+    window.addEventListener("pageshow", agendarAtualizacao);
+    window.addEventListener(EVENTO_JOIA_CONQUISTADA, agendarAtualizacao);
+    document.addEventListener("visibilitychange", aoMostrarPagina);
+
+    return () => {
+      cancelado = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", agendarAtualizacao);
+      window.removeEventListener("pageshow", agendarAtualizacao);
+      window.removeEventListener(EVENTO_JOIA_CONQUISTADA, agendarAtualizacao);
+      document.removeEventListener("visibilitychange", aoMostrarPagina);
+    };
+  }, [perfilAtivoId, hojeIso]);
 
   useEffect(() => {
     if (!dashboardPronto || !contaId || !perfilAtivoId) return;
@@ -364,191 +415,6 @@ export default function StudentDashboard() {
     const timer = window.setTimeout(preparar, 1000);
     return () => { ativo = false; window.clearTimeout(timer); };
   }, [dashboardPronto, contaId, perfilAtivoId, router]);
-
-  /* =========================================================
-     Carregamento inicial e atualização ao voltar para a tela
-  ========================================================= */
-
-  useEffect(() => {
-    componenteAtivoRef.current = true;
-
-    void carregarDashboard();
-
-    function atualizarAoGanharFoco() {
-      void carregarDashboard();
-    }
-
-    function atualizarAoMostrarPagina() {
-      void carregarDashboard();
-    }
-
-    function atualizarAoConquistarJoia() {
-      void carregarDashboard();
-    }
-
-    window.addEventListener(
-      "focus",
-      atualizarAoGanharFoco
-    );
-
-    window.addEventListener(
-      "pageshow",
-      atualizarAoMostrarPagina
-    );
-
-    window.addEventListener(
-      EVENTO_JOIA_CONQUISTADA,
-      atualizarAoConquistarJoia
-    );
-
-    return () => {
-      componenteAtivoRef.current = false;
-
-      window.removeEventListener(
-        "focus",
-        atualizarAoGanharFoco
-      );
-
-      window.removeEventListener(
-        "pageshow",
-        atualizarAoMostrarPagina
-      );
-
-      window.removeEventListener(
-        EVENTO_JOIA_CONQUISTADA,
-        atualizarAoConquistarJoia
-      );
-    };
-  }, [carregarDashboard]);
-
-  /* =========================================================
-     Busca as Mandalas conquistadas na semana
-  ========================================================= */
-
-  useEffect(() => {
-    let cancelado = false;
-
-    async function carregarMandalasSemana() {
-      try {
-        const {
-          data: { perfil },
-          error: erroUsuario,
-        } = await buscarPerfilAtivo();
-
-        if (erroUsuario || !perfil) {
-          if (!cancelado) {
-            setMandalasSemana({});
-          }
-
-          return;
-        }
-
-        const dataInicio =
-          formatIsoDateLocal(inicioSemana);
-
-        const dataFim =
-          formatIsoDateLocal(fimSemana);
-
-        const { data, error } = await supabase
-          .from("next_joias_usuario")
-          .select("materia_id, data_conquista")
-          .eq("usuario_id", perfil.id)
-          .in(
-            "materia_id",
-            [...MATERIAS_MANDALA]
-          )
-          .gte(
-            "data_conquista",
-            `${dataInicio} 00:00:00`
-          )
-          .lte(
-            "data_conquista",
-            `${dataFim} 23:59:59.999`
-          );
-
-        if (error) {
-          throw error;
-        }
-
-        const materiasPorData =
-          new Map<string, Set<string>>();
-
-        for (
-          const registro of
-          (data ?? []) as JoiaSemanaRegistro[]
-        ) {
-          const dataIso =
-            registro.data_conquista.slice(0, 10);
-
-          if (!materiasPorData.has(dataIso)) {
-            materiasPorData.set(
-              dataIso,
-              new Set()
-            );
-          }
-
-          materiasPorData
-            .get(dataIso)
-            ?.add(registro.materia_id);
-        }
-
-        const resultado:
-          Record<string, string> = {};
-
-        for (
-          const [
-            dataIso,
-            materiasConquistadas,
-          ] of materiasPorData.entries()
-        ) {
-          const completouMandala =
-            MATERIAS_MANDALA.every(
-              (materiaId) =>
-                materiasConquistadas.has(
-                  materiaId
-                )
-            );
-
-          if (completouMandala) {
-            resultado[dataIso] =
-              "/imagens/joias/mandala_5.png";
-          }
-        }
-
-        if (!cancelado) {
-          setMandalasSemana(resultado);
-        }
-      } catch (error) {
-        if (
-          process.env.NODE_ENV ===
-          "development"
-        ) {
-          console.error(
-            "Erro ao carregar Mandalas da semana:",
-            error
-          );
-        }
-
-        if (!cancelado) {
-          setMandalasSemana({});
-        }
-      }
-    }
-
-    void carregarMandalasSemana();
-
-    return () => {
-      cancelado = true;
-    };
-  }, [
-    inicioSemana,
-    fimSemana,
-    temJoiaMeuDiaHoje,
-    temJoiaEspiritualHoje,
-    temJoiaGeografiaHoje,
-    temJoiaMatematicaHoje,
-    temJoiaVirtudesHoje,
-  ]);
 
   /* =========================================================
      Navegação entre as semanas
@@ -836,12 +702,23 @@ export default function StudentDashboard() {
 
       <MandalaVooCalendario />
 
+      {/* Uma única celebração compartilhada pelos layouts mobile e desktop. */}
+      {perfilAtivoId && (
+        <CelebracaoAnoNovo
+          key={perfilAtivoId}
+          perfilId={perfilAtivoId}
+          anoReferencia={Number(hojeIso.slice(0, 4))}
+        />
+      )}
+
       {/* Janelas de conquistas compartilhadas pelos dois layouts. */}
       {dadosClassificacao &&
         perfilAtivoId &&
         janelaConquistas?.perfilId === perfilAtivoId &&
         janelaConquistas.tipo === "graduacoes" && (
           <ClassificacoesModal
+            key={perfilAtivoId}
+            perfilId={perfilAtivoId}
             dados={dadosClassificacao}
             onClose={fecharJanelaConquistas}
           />
@@ -922,7 +799,12 @@ export default function StudentDashboard() {
         </div>
 
         <div className="mb-4 w-full sm:mb-6">
-          <StudentDashboard_Resumo />
+          <StudentDashboard_Resumo
+            key={perfilAtivoId ?? "sem-perfil"}
+            totalMandalasTemporada={totalMandalasTemporada}
+            historico={historicoMandalas}
+            onRecarregarHistorico={recarregarHistorico}
+          />
         </div>
 
         {renderBotoesMaterias()}
@@ -980,6 +862,10 @@ export default function StudentDashboard() {
           {/* Conquistas em uma linha de largura total */}
           <div className="w-full">
             <StudentDashboard_Resumo
+              key={perfilAtivoId ?? "sem-perfil"}
+              totalMandalasTemporada={totalMandalasTemporada}
+              historico={historicoMandalas}
+              onRecarregarHistorico={recarregarHistorico}
               desktopEmLinha
               joiasMandalaHoje={joiasConquistadasHoje}
             />
