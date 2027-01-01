@@ -188,9 +188,12 @@ export default function StudentDashboard() {
     recarregar: recarregarHistorico,
   } = useHistoricoMandalas(perfilAtivoId);
 
+  // Ano da temporada vigente, baseado na data de São Paulo do histórico.
+  const anoTemporada = Number(hojeIso.slice(0, 4));
+
   // Não exibe o total de dezembro como se fosse o da temporada nova.
   const dadosClassificacao =
-    classificacaoCarregada?.classificacao.ano_referencia === Number(hojeIso.slice(0, 4))
+    classificacaoCarregada?.classificacao.ano_referencia === anoTemporada
       ? classificacaoCarregada
       : null;
   const totalMandalasTemporada = dadosClassificacao?.classificacao.total_mandalas ?? null;
@@ -707,7 +710,7 @@ export default function StudentDashboard() {
         <CelebracaoAnoNovo
           key={perfilAtivoId}
           perfilId={perfilAtivoId}
-          anoReferencia={Number(hojeIso.slice(0, 4))}
+          anoReferencia={anoTemporada}
         />
       )}
 
@@ -768,6 +771,9 @@ export default function StudentDashboard() {
 
       <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col items-center px-4 pb-8 pt-1 sm:pt-2 xl:hidden">
         <div className="mb-4 mt-1 flex w-full flex-col items-center gap-1.5 sm:mb-6 sm:mt-2">
+          <p className="-mb-0.5 text-center text-[10px] font-medium uppercase leading-none tracking-[0.18em] text-white/55 sm:text-[12px]">
+            Temporada {anoTemporada}
+          </p>
           <h1 className="text-center text-3xl font-extrabold leading-tight sm:text-4xl">
             <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
               Olá
@@ -828,6 +834,9 @@ export default function StudentDashboard() {
         <div className="mx-auto flex w-full max-w-[1332px] flex-col gap-4 px-6 pb-8 pt-3 2xl:px-8">
           {/* Saudação centralizada no desktop */}
           <div className="flex w-full flex-col items-center gap-1.5">
+            <p className="-mb-0.5 text-center text-[10px] font-medium uppercase leading-none tracking-[0.18em] text-white/55 sm:text-[12px]">
+              Temporada {anoTemporada}
+            </p>
             <h1 className="text-center text-[2.5rem] font-extrabold leading-tight">
               <span className="bg-gradient-to-r from-[var(--color-2)] via-[#ffb347] to-[var(--color-2)] bg-clip-text text-transparent">
                 Olá

@@ -1,5 +1,5 @@
 import HeaderInterno from "@/components/ui/HeaderInterno";
-import MeuProgressoDashboard from "@/components/gamification/MeuProgressoDashboard";
+import MeuProgressoDashboard from "@/components/meuprogresso/MeuProgressoDashboard";
 
 export default function MeuProgressoPage() {
   return (

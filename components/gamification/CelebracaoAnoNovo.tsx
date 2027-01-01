@@ -298,6 +298,13 @@ const ESTILO = `
   font-weight: 650; letter-spacing: .10em; color: #f2e4cc;
   text-shadow: 0 2px 15px #000;
 }
+.bravoo-ano-novo__incentivo {
+  max-width: 480px; margin: 18px auto 0;
+  font-size: clamp(14px, 3.6vw, 20px); font-weight: 500; line-height: 1.5;
+  color: #f2e9dd; text-shadow: 0 2px 12px #000;
+  text-wrap: balance;
+}
+.bravoo-ano-novo__incentivo strong { color: #ffda81; font-weight: 700; }
 .bravoo-ano-novo__fechar {
   position: absolute; z-index: 2;
   top: max(14px, env(safe-area-inset-top, 0px));
@@ -318,6 +325,10 @@ const ESTILO = `
   .bravoo-ano-novo__ano { font-size: clamp(70px, 29vh, 120px); }
   .bravoo-ano-novo__feliz { font-size: clamp(24px, 10vh, 42px); }
   .bravoo-ano-novo__familia { margin-top: 0; }
+  .bravoo-ano-novo__mensagem { padding: 8px 0; }
+  .bravoo-ano-novo__incentivo {
+    margin-top: 10px; font-size: clamp(13px, 4vh, 17px); line-height: 1.35;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .bravoo-ano-novo__mensagem { animation: none; }
@@ -394,6 +405,7 @@ export function ModalAnoNovo({
       ref={dialogRef}
       className="bravoo-ano-novo"
       aria-labelledby="bravoo-ano-novo-titulo"
+      aria-describedby="bravoo-ano-novo-incentivo"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -408,6 +420,9 @@ export function ModalAnoNovo({
             <span className="bravoo-ano-novo__ano">{ano}!</span>
           </h1>
           <p className="bravoo-ano-novo__familia">Família Bravoo</p>
+          <p id="bravoo-ano-novo-incentivo" className="bravoo-ano-novo__incentivo">
+            Aproveite a <strong>temporada {ano}</strong> para alcançar uma graduação ainda maior na sua Jornada Bravoo!
+          </p>
         </div>
       </div>
       <button
