@@ -203,7 +203,9 @@ export default function MeuProgressoDashboard() {
            dos cartões aninhados, sem alterar o desktop. */
         @media (orientation: landscape) and (max-height: 600px) and (any-pointer: coarse) {
           #bravoo-progresso-conteudo .bravoo-progresso-main {
-            padding: 12px 8px 16px;
+            /* HeaderInterno é fixo e ocupa 48px no topo.
+               Reserva mais 6px para que o seletor fique abaixo dele. */
+            padding: 54px 8px 16px;
           }
           #bravoo-progresso-conteudo .bravoo-progresso-main > div > header h1 {
             font-size: 24px;
