@@ -72,7 +72,9 @@ function posicionarRotulos(
   x: (i: number) => number,
   y: (valor: number) => number,
   largura: number,
-  altura: number
+  altura: number,
+  fonte: number,
+  margemEsquerda: number
 ): RotuloPonto[] {
   const usados: { esquerda: number; direita: number; topo: number; base: number }[] = [];
   const vistos = new Set<string>();
@@ -86,11 +88,12 @@ function posicionarRotulos(
       if (vistos.has(chave)) return;
       const px = x(i);
       const py = y(valor);
-      const metade = texto.length * 3.25 + 2;
+      const fator = fonte / 10.5;
+      const metade = texto.length * 3.25 * fator + 2;
       for (const deslocamento of [-10, 18, -25, 32]) {
-        const posY = py + deslocamento;
-        const caixa = { esquerda: px - metade, direita: px + metade, topo: posY - 11, base: posY + 3 };
-        if (caixa.esquerda < 34 || caixa.direita > largura - 3 || caixa.topo < 2 || caixa.base > altura - 28) continue;
+        const posY = py + deslocamento * fator;
+        const caixa = { esquerda: px - metade, direita: px + metade, topo: posY - 11 * fator, base: posY + 3 };
+        if (caixa.esquerda < margemEsquerda - 20 || caixa.direita > largura - 3 || caixa.topo < 2 || caixa.base > altura - 28) continue;
         const sobrepoe = usados.some(r =>
           caixa.esquerda < r.direita + 3 && caixa.direita + 3 > r.esquerda &&
           caixa.topo < r.base + 2 && caixa.base + 2 > r.topo
@@ -170,22 +173,25 @@ export default function MeuDiaAnualChart({ titulo, linhas, meses, onSelecionarMe
     setVisibilidade(Object.fromEntries(series.map(serie => [serie.id, true])));
   }
 
-  const largura = Math.max(684, larguraDisponivel || 684);
-  const altura = larguraDisponivel >= 768 ? 280 : 252;
-  const esquerda = 54;
-  const direita = 29;
-  const topo = 35;
-  const base = altura - 42;
+  // Usa o espaço real, sem uma largura mínima que esconda novembro/dezembro.
+  const largura = larguraDisponivel || 684;
+  const compacto = largura < 684;
+  const altura = compacto ? 230 : largura >= 768 ? 280 : 252;
+  const esquerda = compacto ? 36 : 54;
+  const direita = compacto ? 22 : 29;
+  const topo = compacto ? 29 : 35;
+  const base = altura - (compacto ? 35 : 42);
+  const fonteRotulo = compacto ? 8.5 : 10.5;
   const passoX = (largura - esquerda - direita) / 11;
   const x = (i: number) => esquerda + passoX * i;
   const y = (valor: number) => base - valor / 100 * (base - topo);
-  const rotulos = posicionarRotulos(visiveis, x, y, largura, altura);
+  const rotulos = posicionarRotulos(visiveis, x, y, largura, altura, fonteRotulo, esquerda);
   const temPontos = visiveis.some(serie => serie.linha.meses.some(mes => !mes.futuro && mes.resumo.percentual !== null));
   const mesDetalhe = mesSelecionado !== null ? meses[mesSelecionado] : undefined;
   const indiceDetalhe = mesDetalhe && !mesDetalhe.futuro ? mesSelecionado : null;
 
   return (
-    <section className="min-w-0 rounded-[20px] border border-white/[0.11] bg-[#131619] px-3 py-4 sm:px-5 sm:py-5">
+    <section className="bravoo-painel-tarefas-anuais min-w-0 rounded-[20px] border border-white/[0.11] bg-[#131619] px-3 py-4 sm:px-5 sm:py-5">
       <h3 className="text-center text-sm font-extrabold text-white/90 sm:text-lg">{titulo}</h3>
 
       {series.length === 0 ? (
@@ -216,13 +222,13 @@ export default function MeuDiaAnualChart({ titulo, linhas, meses, onSelecionarMe
             )}
           </div>
 
-          <div ref={containerRef} className="mt-3 w-full min-w-0 overflow-x-auto pb-1 sm:mt-4" tabIndex={0} aria-label={"Gráfico de " + titulo + "; deslize para ver todos os meses"}>
-            <svg width={largura} height={altura} viewBox={`0 0 ${largura} ${altura}`} className="block max-w-none" role="group" aria-labelledby={graficoId}>
+          <div ref={containerRef} className="mt-3 w-full min-w-0 pb-1 sm:mt-4">
+            <svg width={largura} height={altura} viewBox={`0 0 ${largura} ${altura}`} className="block h-auto w-full max-w-full" role="group" aria-labelledby={graficoId}>
               <title id={graficoId}>{titulo} · Percentual de cumprimento por mês</title>
               {[0, 25, 50, 75, 100].map(valor => (
                 <g key={valor} aria-hidden="true">
                   <line x1={esquerda} x2={largura - direita} y1={y(valor)} y2={y(valor)} stroke="rgba(255,255,255,.10)" strokeDasharray="4 4" />
-                  <text x={esquerda - 7} y={y(valor) + 4} fontSize="11" fill="#9a9aa3" textAnchor="end">{valor}%</text>
+                  <text x={esquerda - 7} y={y(valor) + 4} fontSize={compacto ? 9 : 11} fill="#9a9aa3" textAnchor="end">{valor}%</text>
                 </g>
               ))}
 
@@ -232,7 +238,7 @@ export default function MeuDiaAnualChart({ titulo, linhas, meses, onSelecionarMe
 
               {/* As linhas são desenhadas antes dos marcadores. */}
               {visiveis.map(serie => (
-                <path key={serie.id} d={caminhoSerie(serie, x, y)} fill="none" stroke={serie.cor} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={serie.tracejado} />
+                <path key={serie.id} d={caminhoSerie(serie, x, y)} fill="none" stroke={serie.cor} strokeWidth={compacto ? 1.7 : 2.4} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={serie.tracejado} />
               ))}
               {visiveis.map(serie => (
                 <g key={serie.id + ":vertices"}>
@@ -240,7 +246,7 @@ export default function MeuDiaAnualChart({ titulo, linhas, meses, onSelecionarMe
                     const valor = mes.futuro ? null : mes.resumo.percentual;
                     if (valor === null) return null;
                     return (
-                      <circle key={mes.inicio} cx={x(i)} cy={y(valor)} r="3.8" fill={serie.cor} stroke="#131619" strokeWidth="1">
+                      <circle key={mes.inicio} cx={x(i)} cy={y(valor)} r={compacto ? 2.8 : 3.8} fill={serie.cor} stroke="#131619" strokeWidth="1">
                         <title>{serie.rotulo + " · " + MESES[i] + " · " + descricaoMes(serie, i)}</title>
                       </circle>
                     );
@@ -249,11 +255,11 @@ export default function MeuDiaAnualChart({ titulo, linhas, meses, onSelecionarMe
               ))}
 
               {rotulos.map(rotulo => (
-                <text key={rotulo.chave} x={rotulo.x} y={rotulo.y} fill={rotulo.cor} stroke="#131619" strokeWidth="2.5" paintOrder="stroke" fontSize="10.5" fontWeight="700" textAnchor="middle" aria-hidden="true" pointerEvents="none">{rotulo.texto}</text>
+                <text key={rotulo.chave} x={rotulo.x} y={rotulo.y} fill={rotulo.cor} stroke="#131619" strokeWidth={compacto ? 1.7 : 2.5} paintOrder="stroke" fontSize={fonteRotulo} fontWeight="700" textAnchor="middle" aria-hidden="true" pointerEvents="none">{rotulo.texto}</text>
               ))}
 
               {!temPontos && (
-                <text x={largura / 2} y={altura / 2} fill="#aaaab0" fontSize="12" textAnchor="middle">
+                <text x={largura / 2} y={altura / 2} fill="#aaaab0" fontSize={compacto ? 9 : 12} textAnchor="middle">
                   {visiveis.length === 0 ? "Selecione uma tarefa na legenda." : "Sem percentuais para exibir no período."}
                 </text>
               )}
@@ -275,14 +281,14 @@ export default function MeuDiaAnualChart({ titulo, linhas, meses, onSelecionarMe
                     }}
                   >
                     <rect x={x1} y={topo - 12} width={x2 - x1} height={altura - topo + 12} fill="transparent" />
-                    <text x={x(i)} y={altura - 8} fontSize="12" fontWeight={ativo ? "700" : "500"} fill={mes.futuro ? "#66666c" : ativo ? "#e9891d" : "#b9b9bf"} textAnchor="middle">{MESES[i]}</text>
+                    <text x={x(i)} y={altura - 8} fontSize={compacto ? 9 : 12} fontWeight={ativo ? "700" : "500"} fill={mes.futuro ? "#66666c" : ativo ? "#e9891d" : "#b9b9bf"} textAnchor="middle">{MESES[i]}</text>
                   </g>
                 );
               })}
             </svg>
           </div>
 
-          {larguraDisponivel > 0 && larguraDisponivel < 684 && <p className="mt-1 text-center text-[10px] text-white/40">Deslize para ver os 12 meses.</p>}
+
 
           {/* Detalhe opcional: resolve cruzamentos e coincidências entre linhas. */}
           {indiceDetalhe !== null && mesDetalhe && (

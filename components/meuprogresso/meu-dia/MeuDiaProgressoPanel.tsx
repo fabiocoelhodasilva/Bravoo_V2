@@ -64,7 +64,7 @@ function DiaCelula({ dia, hoje, titulo, compacta = false }: { dia: DiaRelatorio;
           : "border-transparent bg-transparent text-white/25";
 
   return (
-    <span title={rotulo} aria-label={rotulo} className={`mx-auto flex h-[22px] w-[22px] select-none items-center justify-center rounded-[4px] border sm:h-[24px] sm:w-[24px] ${compacta ? "md:aspect-square md:h-auto md:w-full md:max-w-[21px] md:text-[10px] md:leading-none" : ""} ${estilo}`}>
+    <span title={rotulo} aria-label={rotulo} className={`bravoo-matriz-quadrinho mx-auto flex h-[22px] w-[22px] select-none items-center justify-center rounded-[4px] border sm:h-[24px] sm:w-[24px] ${compacta ? "md:aspect-square md:h-auto md:w-full md:max-w-[21px] md:text-[10px] md:leading-none" : ""} ${estilo}`}>
       {dia.estado === "nao_prevista" ? "–" : dia.estado === "nao_realizada" ? "×" : dia.estado === "sem_historico" ? "?" : ""}
     </span>
   );
@@ -72,7 +72,7 @@ function DiaCelula({ dia, hoje, titulo, compacta = false }: { dia: DiaRelatorio;
 
 function NomeTarefa({ linha, duplicado }: { linha: LinhaRelatorio; duplicado: boolean }) {
   return (
-    <div className="min-w-0 text-left">
+    <div className="bravoo-matriz-nome min-w-0 text-left">
       <p className="break-words text-[11px] font-semibold leading-snug text-white/95 sm:text-sm">{linha.tarefa.titulo}</p>
       <p className="mt-1 break-words text-[9px] leading-tight text-white/45 sm:text-[11px]">{linha.frequenciaTexto}</p>
       {duplicado && linha.tarefa.data_inicio && (
@@ -96,6 +96,49 @@ function TotalTarefa({ resumo, compacta = false }: { resumo: ResumoTarefa; compa
   );
 }
 
+/* O calendário compacto usa colunas proporcionais ao painel, em vez
+   de impor uma largura mínima por dia. O desktop amplo fica intacto. */
+const ESTILO_MATRIZ_COMPACTA = `
+  .bravoo-matriz-dias { container-type: inline-size; container-name: bravoo-matriz; }
+  .bravoo-matriz-dias .bravoo-matriz-real-curto { display: none; }
+  @container bravoo-matriz (max-width: 900px) {
+    .bravoo-matriz-dias .bravoo-matriz-scroll { overflow-x: visible; padding-bottom: 0; }
+    .bravoo-matriz-dias .bravoo-matriz-tabela {
+      width: 100%; min-width: 0; table-layout: fixed;
+    }
+    .bravoo-matriz-dias .bravoo-matriz-col-nome { width: 21%; }
+    .bravoo-matriz-dias .bravoo-matriz-semana .bravoo-matriz-col-nome { width: 28%; }
+    .bravoo-matriz-dias .bravoo-matriz-col-real { width: 34px; }
+    .bravoo-matriz-dias .bravoo-matriz-col-percentual { width: 40px; }
+    .bravoo-matriz-dias .bravoo-matriz-tabela th,
+    .bravoo-matriz-dias .bravoo-matriz-tabela td {
+      min-width: 0; max-width: none; padding: 5px 0.5px;
+      font-size: 9px; line-height: 1.2;
+    }
+    .bravoo-matriz-dias .bravoo-matriz-tabela th.bravoo-matriz-data {
+      font-size: clamp(7px, 1.6cqi, 9px);
+      font-variant-numeric: tabular-nums;
+      padding-left: 0; padding-right: 0;
+    }
+    .bravoo-matriz-dias .bravoo-matriz-tabela th:first-child {
+      width: auto; padding: 5px 4px; position: static;
+    }
+    .bravoo-matriz-dias .bravoo-matriz-nome p:first-child {
+      font-size: 10px; line-height: 1.15; overflow-wrap: anywhere;
+    }
+    .bravoo-matriz-dias .bravoo-matriz-nome p:not(:first-child) {
+      font-size: 8px; line-height: 1.15; overflow-wrap: anywhere;
+    }
+    .bravoo-matriz-dias .bravoo-matriz-quadrinho {
+      width: 100%; max-width: 12px; height: auto; aspect-ratio: 1;
+      border-radius: 2px; font-size: 8px; line-height: 1;
+    }
+    .bravoo-matriz-dias .bravoo-matriz-semana .bravoo-matriz-quadrinho { max-width: 16px; }
+    .bravoo-matriz-dias .bravoo-matriz-real-longo { display: none; }
+    .bravoo-matriz-dias .bravoo-matriz-real-curto { display: inline; }
+  }
+`;
+
 const COLUNA_TAREFA = "sticky left-0 z-10 w-[134px] min-w-[134px] max-w-[134px] border-r border-white/10 px-2 sm:w-[200px] sm:min-w-[200px] sm:max-w-[200px] sm:px-3";
 
 function MatrizDiaria({ relatorio, periodo, hoje }: { relatorio: RelatorioMeuDia; periodo: PeriodoProgresso; hoje: string }) {
@@ -105,7 +148,7 @@ function MatrizDiaria({ relatorio, periodo, hoje }: { relatorio: RelatorioMeuDia
   const mensal = periodo === "mes";
   // No mensal, o desktop usa uma tabela de largura fixa relativa ao painel.
   // Reservamos espaço para o nome e os dois totais; os dias dividem o restante.
-  // Abaixo de 768px, a largura mínima original mantém as células legíveis.
+  // Em painéis estreitos, a regra compacta substitui esses tamanhos.
   const colunaTarefa = COLUNA_TAREFA + (mensal ? " md:w-[17%] md:min-w-0 md:max-w-none md:px-2" : "");
   const linhasVisiveis = relatorio.linhas.filter((linha, i) =>
     visibilidade[linha.tarefa.id] ?? (i < LIMITE_INICIAL)
@@ -120,7 +163,8 @@ function MatrizDiaria({ relatorio, periodo, hoje }: { relatorio: RelatorioMeuDia
   }
 
   return (
-    <div className="min-w-0">
+    <div className="bravoo-matriz-dias min-w-0">
+      <style>{ESTILO_MATRIZ_COMPACTA}</style>
       <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2" role="group" aria-label="Tarefas exibidas no calendário">
         {relatorio.linhas.map((linha, i) => {
           const id = linha.tarefa.id;
@@ -146,26 +190,24 @@ function MatrizDiaria({ relatorio, periodo, hoje }: { relatorio: RelatorioMeuDia
       {linhasVisiveis.length === 0 ? (
         <p className="py-6 text-center text-xs text-white/55 sm:text-sm">Selecione uma tarefa na lista.</p>
       ) : (
-        <div className={`w-full min-w-0 overflow-x-auto rounded-lg border border-white/[0.06] pb-1 ${mensal ? "md:overflow-visible md:pb-0" : ""}`} tabIndex={0} aria-label="Matriz de tarefas por dia; deslize horizontalmente em telas pequenas">
-          <table className={`w-max min-w-full border-separate border-spacing-0 text-left ${mensal ? "md:w-full md:table-fixed" : ""}`}>
-            {mensal && (
-              <colgroup>
-                <col className="md:w-[17%]" />
-                {relatorio.datas.map(data => <col key={data} />)}
-                <col className="md:w-[64px]" />
-                <col className="md:w-[52px]" />
-              </colgroup>
-            )}
+        <div className={`bravoo-matriz-scroll w-full min-w-0 overflow-x-auto rounded-lg border border-white/[0.06] pb-1 ${mensal ? "md:overflow-visible md:pb-0" : ""}`} tabIndex={0} aria-label="Matriz de tarefas por dia">
+          <table className={`bravoo-matriz-tabela w-max min-w-full border-separate border-spacing-0 text-left ${mensal ? "md:w-full md:table-fixed" : "bravoo-matriz-semana"}`}>
+            <colgroup>
+              <col className={`bravoo-matriz-col-nome ${mensal ? "md:w-[17%]" : ""}`} />
+              {relatorio.datas.map(data => <col key={data} />)}
+              <col className={`bravoo-matriz-col-real ${mensal ? "md:w-[64px]" : ""}`} />
+              <col className={`bravoo-matriz-col-percentual ${mensal ? "md:w-[52px]" : ""}`} />
+            </colgroup>
             <thead>
               <tr className="text-[10px] text-white/50 sm:text-xs">
                 <th scope="col" className={colunaTarefa + " z-20 bg-[#191a1c] py-2 text-left"}>Tarefa</th>
                 {relatorio.datas.map(data => (
-                  <th key={data} scope="col" title={dataBr(data)} className={`min-w-[28px] px-[2px] py-2 text-center font-medium sm:min-w-[30px] ${mensal ? "md:min-w-0 md:px-0 md:text-[10px]" : ""} ${data === hoje ? "text-[#e9891d]" : ""}`}>
+                  <th key={data} scope="col" title={dataBr(data)} className={`bravoo-matriz-data min-w-[28px] px-[2px] py-2 text-center font-medium sm:min-w-[30px] ${mensal ? "md:min-w-0 md:px-0 md:text-[10px]" : ""} ${data === hoje ? "text-[#e9891d]" : ""}`}>
                     {periodo === "semana" && <span className="block text-[9px] sm:text-[10px]">{DIAS[new Date(data + "T00:00:00Z").getUTCDay()]}</span>}
                     {Number(data.slice(8, 10))}
                   </th>
                 ))}
-                <th scope="col" className={`px-2 py-2 text-center font-medium sm:px-3 ${mensal ? "md:px-1 md:text-[10px]" : ""}`}>Realizadas</th>
+                <th scope="col" className={`px-2 py-2 text-center font-medium sm:px-3 ${mensal ? "md:px-1 md:text-[10px]" : ""}`} aria-label="Realizadas" title="Tarefas realizadas"><span className="bravoo-matriz-real-longo">Realizadas</span><span className="bravoo-matriz-real-curto" aria-hidden="true">Real.</span></th>
                 <th scope="col" className={`px-2 py-2 text-right font-medium sm:px-3 ${mensal ? "md:px-1 md:text-[10px]" : ""}`}>%</th>
               </tr>
             </thead>
@@ -281,7 +323,7 @@ export default function MeuDiaProgressoPanel({ perfilId, periodo, referencia, ho
   }, [dadosAtuais, periodo, referencia, hoje]);
 
   return (
-    <section className="my-7 min-w-0 rounded-[24px] border border-white/10 bg-gradient-to-br from-[#17191b] via-[#101214] to-[#17130f] p-3 shadow-[0_12px_35px_rgba(0,0,0,.32)] sm:my-9 sm:p-5">
+    <section className="bravoo-painel-meu-dia my-7 min-w-0 rounded-[24px] border border-white/10 bg-gradient-to-br from-[#17191b] via-[#101214] to-[#17130f] p-3 shadow-[0_12px_35px_rgba(0,0,0,.32)] sm:my-9 sm:p-5">
       <h2 className="mb-4 text-center text-base font-extrabold text-[#e9891d] sm:mb-5 sm:text-xl">Meu Dia</h2>
       {!dadosAtuais || dadosAtuais.status === "carregando" ? (
         <div className="flex min-h-[110px] items-center justify-center text-sm text-white/55" role="status">Carregando tarefas…</div>

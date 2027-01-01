@@ -139,13 +139,16 @@ function GraficoCombinado({ comparativo, periodo, mostrarAnterior }: { comparati
     };
   }, []);
 
-  const larguraMinima = mensal ? Math.max(760, comparativo.pontos.length * 28 + 92) : 760;
-  const largura = Math.max(larguraMinima, larguraDisponivel || larguraMinima);
-  const altura = larguraDisponivel >= 760 ? 310 : 282;
-  const esquerda = 46;
-  const direita = largura - 46;
-  const topo = 43;
-  const base = altura - 39;
+  // A largura real do painel define o eixo X. Todos os pontos cabem,
+  // inclusive em celulares na horizontal e em janelas estreitas.
+  const largura = larguraDisponivel || 760;
+  const compacto = largura < (mensal ? 900 : 760);
+  const altura = largura >= 760 ? 310 : compacto ? 252 : 282;
+  const margemEixo = compacto ? 30 : 46;
+  const esquerda = margemEixo;
+  const direita = largura - margemEixo;
+  const topo = compacto ? 34 : 43;
+  const base = altura - (compacto ? 31 : 39);
   const { pontos } = comparativo;
   const quantidades = obterMandalasPorPonto(pontos);
   const maximo = Math.max(0, ...pontos.flatMap(p => [p.atual ?? 0, p.anterior ?? 0]));
@@ -160,6 +163,11 @@ function GraficoCombinado({ comparativo, periodo, mostrarAnterior }: { comparati
   const limiteBarras = mensal ? limite / (15 * 0.2) : limite;
   const passoX = (direita - esquerda) / Math.max(1, pontos.length);
   const larguraBarra = Math.min(mensal ? 17 : 36, passoX * 0.56);
+  const fonteEixo = compacto ? 9 : 10.5;
+  // No mensal, dois dígitos precisam caber em cada um dos 31 intervalos.
+  const fonteX = compacto ? (mensal ? Math.min(10, Math.max(6, passoX * 0.65)) : 10) : 11;
+  const fonteValor = compacto ? (mensal ? Math.min(9.5, fonteX) : 9.5) : mensal ? 10.5 : 11.5;
+  const raioVertice = compacto ? (mensal ? 2.25 : 3.2) : mensal ? 3.5 : 4.4;
   const x = (i: number) => esquerda + (i + 0.5) * passoX;
   const y = (valor: number) => base - valor / limite * (base - topo);
   const yBarra = (valor: number) => base - valor / limiteBarras * (base - topo);
@@ -191,8 +199,8 @@ function GraficoCombinado({ comparativo, periodo, mostrarAnterior }: { comparati
 
   return (
     <>
-      <div ref={containerRef} className="mx-auto w-full max-w-[1000px] overflow-x-auto pb-1" tabIndex={0} aria-label={mensal ? "Gráfico combinado; deslize para ver todos os dias" : "Gráfico combinado; deslize para ver todos os meses"}>
-        <svg width={largura} height={altura} viewBox={`0 0 ${largura} ${altura}`} className="block max-w-none" role="img" aria-labelledby={`${tituloId} ${descricaoId}`}>
+      <div ref={containerRef} className="mx-auto w-full min-w-0 max-w-[1000px] pb-1">
+        <svg width={largura} height={altura} viewBox={`0 0 ${largura} ${altura}`} className="block h-auto w-full max-w-full" role="img" aria-labelledby={`${tituloId} ${descricaoId}`}>
           <title id={tituloId}>{mensal ? "Mandalas por dia e acumulado mensal" : "Mandalas por mês e acumulado anual"}</title>
           <desc id={descricaoId}>
             {pontos.map((p, i) => `${p.rotulo}: no ${unidade} ${quantidades[i] ?? "sem dados"}, acumulado ${p.atual ?? "sem dados"}${mostrarAnterior ? `, acumulado anterior ${p.anterior ?? "sem dados"}` : ""}`).join("; ")}
@@ -203,16 +211,16 @@ function GraficoCombinado({ comparativo, periodo, mostrarAnterior }: { comparati
               <stop offset="100%" stopColor="#286d65" stopOpacity={mensal ? ".23" : ".64"} />
             </linearGradient>
           </defs>
-          <text x={esquerda} y={12} fill="#f6aa4b" fontSize="11" fontWeight="600">Acumulado</text>
-          <text x={direita} y={12} fill={COR_MENSAL} fontSize="11" fontWeight="600" textAnchor="end">Por {unidade}</text>
+          <text x={esquerda} y={12} fill="#f6aa4b" fontSize={compacto ? 9 : 11} fontWeight="600">Acumulado</text>
+          <text x={direita} y={12} fill={COR_MENSAL} fontSize={compacto ? 9 : 11} fontWeight="600" textAnchor="end">Por {unidade}</text>
           {marcas.map(valor => (
             <g key={valor}>
               <line x1={esquerda} x2={direita} y1={y(valor)} y2={y(valor)} stroke="rgba(255,255,255,.09)" strokeDasharray="4 4" />
-              <text x={esquerda - 8} y={y(valor) + 4} fill="#c7a371" textAnchor="end" fontSize="10.5">{valor}</text>
+              <text x={esquerda - 8} y={y(valor) + 4} fill="#c7a371" textAnchor="end" fontSize={fonteEixo}>{valor}</text>
             </g>
           ))}
           {marcasDireita.map(valor => (
-            <text key={"escala-barras-" + valor} x={direita + 8} y={yBarra(valor) + 4} fill="#84bfae" textAnchor="start" fontSize="10.5">{valor}</text>
+            <text key={"escala-barras-" + valor} x={direita + 8} y={yBarra(valor) + 4} fill="#84bfae" textAnchor="start" fontSize={fonteEixo}>{valor}</text>
           ))}
           {/* Primeiro as barras, para que as linhas permaneçam acima delas. */}
           {quantidades.map((valor, i) => valor === null || valor === 0 ? null : (
@@ -223,12 +231,12 @@ function GraficoCombinado({ comparativo, periodo, mostrarAnterior }: { comparati
             </g>
           ))}
           {pontos.map((p, i) => (
-            <text key={p.rotulo} x={x(i)} y={altura - 6} fill={p.atual === null && (!mostrarAnterior || p.anterior === null) ? "#66666d" : "#b5b5bc"} fontSize="11" textAnchor="middle">{p.rotulo}</text>
+            <text key={p.rotulo} x={x(i)} y={altura - 6} fill={p.atual === null && (!mostrarAnterior || p.anterior === null) ? "#66666d" : "#b5b5bc"} fontSize={fonteX} textAnchor="middle">{p.rotulo}</text>
           ))}
           {mostrarAnterior && (
-            <path d={caminho("anterior")} stroke={COR_ANTERIOR} strokeWidth="2.1" strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <path d={caminho("anterior")} stroke={COR_ANTERIOR} strokeWidth={compacto ? 1.5 : 2.1} strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           )}
-          <path d={caminho("atual")} stroke={COR_ATUAL} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d={caminho("atual")} stroke={COR_ATUAL} strokeWidth={compacto ? 2 : 3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
           {pontos.map((p, i) => {
             const quantidade = quantidades[i];
             const itens: { valor: number; y: number; cor: string; preferencia: number }[] = [];
@@ -238,26 +246,24 @@ function GraficoCombinado({ comparativo, periodo, mostrarAnterior }: { comparati
             return (
               <g key={p.rotulo + "-vertices"}>
                 {mostrarAnterior && p.anterior !== null && (
-                  <circle cx={x(i)} cy={y(p.anterior)} r={mensal ? 3 : 4.4} fill={COR_ANTERIOR} stroke="#141619" strokeWidth="1.2">
+                  <circle cx={x(i)} cy={y(p.anterior)} r={compacto ? raioVertice : mensal ? 3 : 4.4} fill={COR_ANTERIOR} stroke="#141619" strokeWidth="1.2">
                     <title>{p.rotulo}: {p.anterior} acumuladas no {nomePeriodo} anterior</title>
                   </circle>
                 )}
                 {p.atual !== null && (
-                  <circle cx={x(i)} cy={y(p.atual)} r={mostrarAnterior && p.atual === p.anterior ? 2.8 : mensal ? 3.5 : 4.4} fill={COR_ATUAL} stroke="#141619" strokeWidth={mostrarAnterior && p.atual === p.anterior ? 0 : 1.2}>
+                  <circle cx={x(i)} cy={y(p.atual)} r={mostrarAnterior && p.atual === p.anterior ? Math.min(2.8, raioVertice) : raioVertice} fill={COR_ATUAL} stroke="#141619" strokeWidth={mostrarAnterior && p.atual === p.anterior ? 0 : 1.2}>
                     <title>{p.rotulo}: {p.atual} acumuladas no {nomePeriodo} selecionado</title>
                   </circle>
                 )}
                 {posicionarRotulosMandalas(itens, topo, base).map((rotulo, indice) => (
-                  <text key={indice} x={x(i)} y={rotulo.y} fontSize={mensal ? "10.5" : "11.5"} fontWeight="700" textAnchor="middle" fill={rotulo.cor} stroke="#111315" strokeWidth="2.8" paintOrder="stroke" pointerEvents="none">{rotulo.valor}</text>
+                  <text key={indice} x={x(i)} y={rotulo.y} fontSize={fonteValor} fontWeight="700" textAnchor="middle" fill={rotulo.cor} stroke="#111315" strokeWidth={compacto ? 1.8 : 2.8} paintOrder="stroke" pointerEvents="none">{rotulo.valor}</text>
                 ))}
               </g>
             );
           })}
         </svg>
       </div>
-      {larguraDisponivel > 0 && larguraDisponivel < larguraMinima && (
-        <p className="mt-1 text-center text-[11px] text-white/45">Deslize para ver todos os {mensal ? "dias" : "meses"}.</p>
-      )}
+
     </>
   );
 }
@@ -394,7 +400,7 @@ export default function EvolucaoMandalasChart({ periodo, comparativo, datasComMa
   const variacaoCor = evolucao === null || evolucao === 0 ? "text-white/60" : evolucao > 0 ? "text-[#5dc6a1]" : "text-[#ed7676]";
 
   return (
-    <section className="mb-4 rounded-[24px] border border-white/10 bg-gradient-to-br from-[#17191b] via-[#101214] to-[#17130f] p-3 shadow-[0_12px_35px_rgba(0,0,0,.32)] sm:mb-5 sm:p-5">
+    <section className="bravoo-painel-mandalas mb-4 rounded-[24px] border border-white/10 bg-gradient-to-br from-[#17191b] via-[#101214] to-[#17130f] p-3 shadow-[0_12px_35px_rgba(0,0,0,.32)] sm:mb-5 sm:p-5">
       {/* O cabeçalho também preserva o acesso ao antigo calendário de conquistas. */}
       <h2 className="mb-3 flex justify-center text-center text-base font-extrabold text-white sm:mb-4 sm:text-xl">
         <button

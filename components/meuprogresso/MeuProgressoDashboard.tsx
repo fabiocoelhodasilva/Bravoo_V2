@@ -199,6 +199,30 @@ export default function MeuProgressoDashboard() {
         #bravoo-progresso-retrato {
           display: none;
         }
+        /* Celular deitado: recupera a largura consumida pelas margens
+           dos cartões aninhados, sem alterar o desktop. */
+        @media (orientation: landscape) and (max-height: 600px) and (any-pointer: coarse) {
+          #bravoo-progresso-conteudo .bravoo-progresso-main {
+            padding: 12px 8px 16px;
+          }
+          #bravoo-progresso-conteudo .bravoo-progresso-main > div > header h1 {
+            font-size: 24px;
+          }
+          #bravoo-progresso-conteudo .bravoo-progresso-secao {
+            padding: 6px;
+            border-radius: 16px;
+          }
+          #bravoo-progresso-conteudo .bravoo-painel-mandalas,
+          #bravoo-progresso-conteudo .bravoo-painel-joias,
+          #bravoo-progresso-conteudo .bravoo-painel-meu-dia {
+            padding: 8px;
+            border-radius: 16px;
+          }
+          #bravoo-progresso-conteudo .bravoo-painel-tarefas-anuais {
+            padding: 8px 6px;
+            border-radius: 12px;
+          }
+        }
         @media (max-width: 767px) and (orientation: portrait) and (any-pointer: coarse) {
           #bravoo-progresso-retrato {
             display: flex;
@@ -378,7 +402,7 @@ function MeuProgressoPerfil({ perfilId }: { perfilId: string }) {
   }, []);
 
   return (
-    <main className="min-h-[calc(100dvh-64px)] bg-black px-4 pb-8 pt-12 font-sans text-white sm:px-6 sm:pb-3 xl:px-8">
+    <main className="bravoo-progresso-main min-h-[calc(100dvh-64px)] bg-black px-4 pb-8 pt-12 font-sans text-white sm:px-6 sm:pb-3 xl:px-8">
       <div className="mx-auto w-full max-w-[1180px]">
         <header className="mb-3 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="whitespace-nowrap text-xl font-extrabold tracking-tight sm:text-4xl">
@@ -412,7 +436,7 @@ function MeuProgressoPerfil({ perfilId }: { perfilId: string }) {
             />
 
             {/* Gráfico original de joias, preservado com o mesmo período global. */}
-            <section className="rounded-[26px] border border-white/10 bg-gradient-to-br from-[#131719]/95 via-[#0d1113]/95 to-[#15120d]/95 p-3 shadow-[0_18px_50px_rgba(0,0,0,0.38)] sm:p-5 xl:p-6">
+            <section className="bravoo-painel-joias rounded-[26px] border border-white/10 bg-gradient-to-br from-[#131719]/95 via-[#0d1113]/95 to-[#15120d]/95 p-3 shadow-[0_18px_50px_rgba(0,0,0,0.38)] sm:p-5 xl:p-6">
               <div className="mb-2 flex items-center justify-between gap-3 px-1 sm:px-2">
                 <h2 className="text-base font-extrabold sm:text-lg">Joias conquistadas</h2>
               </div>
@@ -499,7 +523,7 @@ const TEMAS_SECAO = {
 
 function SecaoProgresso({ id, titulo, tema, children }: { id: string; titulo: string; tema: keyof typeof TEMAS_SECAO; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className={`min-w-0 rounded-[24px] border p-2.5 sm:rounded-[28px] sm:p-4 ${TEMAS_SECAO[tema]}`}>
+    <section aria-labelledby={id} className={`bravoo-progresso-secao min-w-0 rounded-[24px] border p-2.5 sm:rounded-[28px] sm:p-4 ${TEMAS_SECAO[tema]}`}>
       <h2 id={id} className="px-1 pb-3 pt-0.5 text-lg font-extrabold tracking-tight text-white sm:px-2 sm:pb-4 sm:pt-1 sm:text-2xl">
         {titulo}
       </h2>
